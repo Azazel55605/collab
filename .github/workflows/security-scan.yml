@@ -55,6 +55,8 @@ jobs:
         with:
           context: .
           file: Dockerfile.server
+          # Debian security updates can change while the base image digest stays the same.
+          no-cache-filters: runtime
           tags: collab-server:security-scan
           outputs: type=docker,dest=/tmp/collab-server-security-scan.tar
           cache-from: type=gha,scope=server-security-scan
