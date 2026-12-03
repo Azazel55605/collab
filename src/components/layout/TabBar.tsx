@@ -16,6 +16,7 @@ import {
 
 import { type DragPoint, useDragContext } from '../../contexts/DragContext';
 import { mediaKindForPath } from '../../lib/mediaFiles';
+import { reopenClosedTab } from '../../lib/reopenClosedTab';
 import { cn } from '../../lib/utils';
 import { useEditorStore } from '../../store/editorStore';
 import { useUiStore } from '../../store/uiStore';
@@ -33,6 +34,7 @@ export default function TabBar() {
   const openTabs = useEditorStore((state) => state.openTabs);
   const activeTabPath = useEditorStore((state) => state.activeTabPath);
   const closeTabs = useEditorStore((state) => state.closeTabs);
+  const hasClosedTabs = useEditorStore((state) => state.recentlyClosed.length > 0);
   const closeTab = useEditorStore((state) => state.closeTab);
   const setActiveTab = useEditorStore((state) => state.setActiveTab);
   const reorderTabs = useEditorStore((state) => state.reorderTabs);
@@ -232,6 +234,13 @@ export default function TabBar() {
                 onSelect={() => closeTabs(openTabs.map((t) => t.relativePath))}
               >
                 Close all tabs
+              </ContextMenuItem>
+              <ContextMenuItem
+                className="text-xs"
+                disabled={!hasClosedTabs}
+                onSelect={reopenClosedTab}
+              >
+                Reopen closed tab
               </ContextMenuItem>
               {tab.type === 'note' && (
                 <>

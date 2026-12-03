@@ -30,6 +30,7 @@ import { DragProvider } from '../../contexts/DragContext';
 import { DocumentPane, documentVaultIdentity } from '../../lib/documentPaneContext';
 import { mediaKindForPath } from '../../lib/mediaFiles';
 import { useFloatingMedia } from '../../lib/mediaPictureInPicture';
+import { reopenClosedTab } from '../../lib/reopenClosedTab';
 import { useSidebarResize } from '../../lib/useSidebarResize';
 import { useVaultNoteIndex } from '../../lib/useVaultNoteIndex';
 import { cn } from '../../lib/utils';
@@ -280,6 +281,13 @@ export default function AppShell() {
       if (!ctrl) return;
 
       switch (e.key) {
+        case 'T':
+        case 't':
+          if (e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            reopenClosedTab();
+          }
+          break;
         case 'B':
         case 'b':
           if (e.shiftKey) {

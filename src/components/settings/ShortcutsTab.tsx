@@ -56,6 +56,7 @@ const GROUPS: Group[] = [
     heading: 'Tabs',
     rows: [
       { label: 'Close tab', keys: [['Ctrl', 'W']] },
+      { label: 'Reopen closed tab', keys: [['Ctrl', 'Shift', 'T']] },
       { label: 'Next tab', keys: [['Ctrl', 'Tab']] },
       { label: 'Previous tab', keys: [['Ctrl', 'Shift', 'Tab']] },
     ],
