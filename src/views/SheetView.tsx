@@ -85,6 +85,7 @@ import type {
   DocumentSessionController,
   DocumentSessionSnapshot,
 } from '../lib/documentSessionController';
+import { copySpot, useDocumentSpot } from '../lib/documentSpots';
 import { ImmutableHistory } from '../lib/immutableHistory';
 import { useLivePeers } from '../lib/liveAwareness';
 import { getMarkdownImageTarget } from '../lib/noteAssets';
@@ -309,7 +310,15 @@ export default function SheetView({ relativePath }: Props) {
     markSaved: (path, hash) => setSavedHash(path, hash),
   });
 
-  const { document } = session;
+  const [linkedWorksheet, setLinkedWorksheet] = useState<string | null>(null);
+  const [linkedCell, setLinkedCell] = useState<SheetPosition | null>(null);
+  const document = useMemo(
+    () =>
+      session.document && linkedWorksheet
+        ? setActiveWorksheet(session.document, linkedWorksheet)
+        : session.document,
+    [session.document, linkedWorksheet],
+  );
   const livePeers = useLivePeers(session.liveSession);
   const documentStatus = useMemo(
     () => ({
@@ -516,8 +525,10 @@ export default function SheetView({ relativePath }: Props) {
       let warnings: string[] = [];
       guard(() =>
         session.updateDocument((current) => {
-          const target = activeWorksheetOf(current);
-          const candidate = updater(current, target.id);
+          const selected = linkedWorksheet ? setActiveWorksheet(current, linkedWorksheet) : current;
+          const target = activeWorksheetOf(selected);
+          const candidate = updater(selected, target.id);
+          if (candidate === selected) return current;
           const enforced = enforceSheetMutationPolicies(
             current,
             candidate,
@@ -527,6 +538,7 @@ export default function SheetView({ relativePath }: Props) {
           warnings = enforced.warnings;
           const next = enforced.document;
           if (next === current) return current;
+          setLinkedWorksheet(null);
           historyRef.current.record(current);
           syncHistoryCounts();
           return next;
@@ -534,7 +546,7 @@ export default function SheetView({ relativePath }: Props) {
       );
       for (const warning of warnings) toast.info(warning);
     },
-    [document, formulaState.values, guard, session, syncHistoryCounts, worksheet],
+    [document, formulaState.values, guard, session, syncHistoryCounts, worksheet, linkedWorksheet],
   );
 
   const undo = useCallback(() => {
@@ -880,6 +892,25 @@ export default function SheetView({ relativePath }: Props) {
     [mutate],
   );
 
+  useDocumentSpot(relativePath, !!document, (spot) => {
+    if (spot.kind !== 'cell' || !document) return;
+    const target = worksheetById(document, spot.worksheet);
+    const cell = parseA1Range(spot.value)?.start;
+    if (
+      !target ||
+      target.hidden ||
+      !cell ||
+      cell.row >= target.rowOrder.length ||
+      cell.column >= target.columnOrder.length
+    ) {
+      toast.error('The linked cell is unavailable.');
+      return;
+    }
+    setLinkedWorksheet(target.id);
+    setSelection(createSelection(cell));
+    setLinkedCell(cell);
+  });
+
   const goToRange = useCallback(
     (reference: string) => {
       const range = parseA1Range(reference);
@@ -898,6 +929,7 @@ export default function SheetView({ relativePath }: Props) {
         toast.error('Enter a cell, range, or visible named range.');
         return;
       }
+      setLinkedWorksheet(null);
       session.updateDocument((current) => setActiveWorksheet(current, named.worksheet.id));
       setSelection(namedSelection);
     },
@@ -1214,6 +1246,22 @@ export default function SheetView({ relativePath }: Props) {
         meta={
           <>
             <LivePeers peers={livePeers} />
+            <DocumentTopBarIconButton
+              aria-label="Copy link to selected cell"
+              disabled={!worksheet}
+              onClick={() => {
+                if (worksheet) {
+                  const value = formatA1(selection.active);
+                  void copySpot(
+                    relativePath,
+                    { kind: 'cell', value, worksheet: worksheet.id },
+                    worksheet.name + '!' + value,
+                  );
+                }
+              }}
+            >
+              <Link2 />
+            </DocumentTopBarIconButton>
           </>
         }
         secondary={
@@ -1566,6 +1614,7 @@ export default function SheetView({ relativePath }: Props) {
           />
 
           <SheetGrid
+            revealPosition={linkedCell}
             worksheet={worksheet}
             selection={selection}
             onSelectionChange={handleGridSelectionChange}
@@ -1623,6 +1672,7 @@ export default function SheetView({ relativePath }: Props) {
             document={document}
             readOnly={session.readOnly}
             onSelect={(worksheetId) => {
+              setLinkedWorksheet(null);
               session.updateDocument((current) => setActiveWorksheet(current, worksheetId));
               setSelection(createSelection({ row: 0, column: 0 }));
             }}
@@ -1761,6 +1811,7 @@ export default function SheetView({ relativePath }: Props) {
               : null;
             const target = resolved ? namedRangeSelection(resolved) : null;
             if (!resolved || !target) return;
+            setLinkedWorksheet(null);
             session.updateDocument((current) => setActiveWorksheet(current, resolved.worksheet.id));
             setSelection(target);
             setNamedRangeDialogOpen(false);

@@ -148,6 +148,7 @@ export interface SheetGridProps {
   onPasteSelection?: (event: ReactClipboardEvent<HTMLDivElement>) => void;
   onFillSelection?: (target: SheetPosition) => void;
   scrollPosition?: { top: number; left: number };
+  revealPosition?: SheetPosition | null;
   onScrollPositionChange?: (position: { top: number; left: number }) => void;
   readOnly?: boolean;
   computedValues?: SheetFormulaValueMap;
@@ -647,6 +648,7 @@ export default function SheetGrid({
   onPasteSelection,
   onFillSelection,
   scrollPosition,
+  revealPosition,
   onScrollPositionChange,
   readOnly = false,
   computedValues,
@@ -798,6 +800,21 @@ export default function SheetGrid({
     // Only on mount: later changes come from the user scrolling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const revealed = useRef<SheetPosition | null>(null);
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !revealPosition || revealed.current === revealPosition) return;
+    revealed.current = revealPosition;
+    element.scrollTop = Math.max(
+      0,
+      trackOffset(rows, revealPosition.row) - trackOffset(rows, frozenRows),
+    );
+    element.scrollLeft = Math.max(
+      0,
+      trackOffset(columns, revealPosition.column) - trackOffset(columns, frozenColumns),
+    );
+  }, [rows, columns, frozenRows, frozenColumns, revealPosition]);
 
   // ── Hit testing ────────────────────────────────────────────────────────────
   const positionFromEvent = useCallback(
