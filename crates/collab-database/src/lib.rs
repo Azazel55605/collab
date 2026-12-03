@@ -404,12 +404,42 @@ pub enum ContractError {
     CredentialCleanupFailed,
     #[error("The database connection failed")]
     ConnectionFailed,
+    #[error("Enter the database password")]
+    PasswordRequired,
     #[error("Database authentication failed")]
     AuthenticationFailed,
     #[error("The database certificate could not be verified")]
     TlsRejected,
     #[error("The database account lacks permission")]
     PermissionDenied,
+    #[error("The database raised an application-defined exception")]
+    RaisedException,
+    #[error("Division by zero")]
+    DivisionByZero,
+    #[error("SQL syntax error")]
+    SqlSyntax,
+    #[error("The table or view could not be resolved")]
+    UnknownObject,
+    #[error("The column could not be resolved")]
+    UnknownColumn,
+    #[error("The column reference is ambiguous")]
+    AmbiguousColumn,
+    #[error("The object or column already exists")]
+    NameAlreadyExists,
+    #[error("A primary key or unique constraint would be violated")]
+    DuplicateKey,
+    #[error("A required column value is missing")]
+    RequiredValue,
+    #[error("A foreign key or check constraint would be violated")]
+    ConstraintViolation,
+    #[error("A value does not fit the column type or size")]
+    InvalidValue,
+    #[error("The number of supplied values does not match the columns")]
+    ColumnCountMismatch,
+    #[error("The transaction was chosen as the deadlock victim")]
+    Deadlock,
+    #[error("The requested database could not be opened")]
+    DatabaseUnavailable,
     #[error("The database statement failed")]
     QueryFailed,
     #[error("The database operation timed out")]

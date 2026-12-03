@@ -1762,7 +1762,12 @@ invalidate native workspace tokens and sockets. Saved metadata stays native;
 passwords never enter persisted frontend stores. Phase 2 adds `database/query.rs` workers and typed poll/cancel/history/export IPC.
 `crates/collab-database/src/sql.rs` owns lexical GO/selection boundaries.
 `components/database/QueryPanel`, `SqlEditor` and `ResultGrid` provide execution,
-completion and virtualized read-only values. The SQL, Markdown, and fenced code block
+completion and virtualized read-only values. `lib/database/completionCatalog.ts`
+keeps permission-scoped metadata in its owning query tab. The CodeMirror source
+in `components/database/sqlCatalogCompletion.ts` resolves table, schema, column
+and alias candidates from that catalog. Native adapters classify engine errors
+before IPC, and `lib/databaseErrors.ts` supplies the messages and source locations.
+The SQL, Markdown, and fenced code block
 editors share suggestion styles and Lucide glyphs from
 `components/editor/editorCompletionTheme.ts` and `editorCompletionIcons.ts`.
 `lib/database/queryStore.ts` retains

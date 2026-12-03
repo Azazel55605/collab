@@ -268,9 +268,7 @@ impl From<E> for Failure {
 impl From<mssql_tds::error::Error> for Failure {
     fn from(error: mssql_tds::error::Error) -> Self {
         let server_code = if let mssql_tds::error::Error::SqlServerError { diagnostics } = &error {
-            diagnostics
-                .errors
-                .first()
+            super::driver::primary_error(diagnostics)
                 .and_then(|item| i32::try_from(item.number).ok())
         } else {
             None

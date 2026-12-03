@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Database } from 'lucide-react';
 
-import { databaseError } from '../../lib/databaseErrors';
+import { databaseError, databaseErrorCode } from '../../lib/databaseErrors';
 import { tauriCommands } from '../../lib/tauri';
 import type {
   DatabaseBinding,
@@ -45,10 +45,8 @@ function blankColumn(): DatabaseSchemaColumn {
 }
 
 function schemaError(error: unknown) {
-  const failure =
-    typeof error === 'object' && error !== null
-      ? (error as { code?: string; server_code?: number })
-      : { code: String(error) };
+  const serverCode =
+    typeof error === 'object' && error && 'server_code' in error ? error.server_code : null;
   const messages: Record<string, string> = {
     schema_conflict:
       'The target schema changed or the object already exists. Refresh metadata and review a new preview.',
@@ -62,8 +60,10 @@ function schemaError(error: unknown) {
     invalid_parameter: 'Check required names, duplicate columns, and the selected options.',
   };
   return (
-    (messages[failure.code ?? ''] ?? databaseError(failure.code)) +
-    (failure.server_code ? ` Database error ${failure.server_code}.` : '')
+    (messages[databaseErrorCode(error)] ?? databaseError(error)) +
+    (typeof serverCode === 'number' && Number.isSafeInteger(serverCode)
+      ? ` Database error ${serverCode}.`
+      : '')
   );
 }
 

@@ -25,24 +25,43 @@ pub fn classify(error: Error) -> E {
         Error::TimeoutError(_) => E::Timeout,
         Error::OperationCancelledError(_) => E::Cancelled,
         Error::EncodedValueTooLong { .. } => E::LimitReached,
-        Error::SqlServerError { diagnostics } => {
-            if diagnostics
-                .errors
-                .iter()
-                .any(|e| matches!(e.number, 18456 | 18452))
-            {
-                E::AuthenticationFailed
-            } else if diagnostics
-                .errors
-                .iter()
-                .any(|e| matches!(e.number, 229 | 230 | 262 | 916 | 4060))
-            {
-                E::PermissionDenied
-            } else {
-                E::QueryFailed
-            }
-        }
+        Error::SqlServerError { diagnostics } => primary_error(&diagnostics)
+            .map(|error| sql_server_error(error.number))
+            .unwrap_or(E::QueryFailed),
         _ => E::ConnectionFailed,
+    }
+}
+
+pub(super) fn primary_error(
+    diagnostics: &mssql_tds::error::SqlServerDiagnostics,
+) -> Option<&mssql_tds::error::SqlErrorInfo> {
+    diagnostics
+        .errors
+        .iter()
+        .find(|e| sql_server_error(e.number) != E::QueryFailed)
+        .or_else(|| diagnostics.errors.first())
+}
+
+fn sql_server_error(number: u32) -> E {
+    match number {
+        18452 | 18456 => E::AuthenticationFailed,
+        229 | 230 | 262 | 916 => E::PermissionDenied,
+        911 | 4060 => E::DatabaseUnavailable,
+        102 | 105 | 156 => E::SqlSyntax,
+        208 => E::UnknownObject,
+        207 | 4104 => E::UnknownColumn,
+        209 => E::AmbiguousColumn,
+        2705 | 2714 => E::NameAlreadyExists,
+        2601 | 2627 => E::DuplicateKey,
+        515 => E::RequiredValue,
+        547 => E::ConstraintViolation,
+        241 | 242 | 245 | 2628 | 8114 | 8115 | 8152 => E::InvalidValue,
+        109 | 110 | 213 => E::ColumnCountMismatch,
+        50000.. => E::RaisedException,
+        8134 => E::DivisionByZero,
+        1205 => E::Deadlock,
+        1222 => E::DatabaseLocked,
+        _ => E::QueryFailed,
     }
 }
 
@@ -106,7 +125,7 @@ impl Live {
         let result = tokio::select! {
             biased;
             _ = self.cancel.cancelled() => Err(E::WrongBinding),
-            result = tokio::time::timeout(Duration::from_secs(12), read_metadata(client, sql, parameters)) => result.unwrap_or(Err(E::Timeout)),
+            result = tokio::time::timeout(Duration::from_secs(12), read_metadata(client, sql, parameters, request.page_size())) => result.unwrap_or(Err(E::Timeout)),
         };
         // A failed/dropped metadata response is never returned to the registry as
         // an apparently healthy socket. No reconnect/replay occurs implicitly.
@@ -120,22 +139,62 @@ impl Live {
 #[derive(Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MetadataRequest {
-    Completion { after: String },
-    MariaTables { after: String },
-    MariaColumns { table: String, after: i32 },
-    MariaIndexes { table: String, after: String },
-    Databases { after: String },
-    Schemas { after: i32 },
-    Objects { schema_id: i32, after: i32 },
-    Columns { object_id: i32, after: i32 },
-    Indexes { object_id: i32, after: i32 },
+    Completion {
+        after: String,
+        #[serde(default)]
+        catalog: bool,
+    },
+    MariaTables {
+        after: String,
+    },
+    MariaColumns {
+        table: String,
+        after: i32,
+    },
+    MariaIndexes {
+        table: String,
+        after: String,
+    },
+    Databases {
+        after: String,
+    },
+    Schemas {
+        after: i32,
+    },
+    Objects {
+        schema_id: i32,
+        after: i32,
+    },
+    Columns {
+        object_id: i32,
+        after: i32,
+    },
+    Indexes {
+        object_id: i32,
+        after: i32,
+    },
 }
 impl MetadataRequest {
+    pub(super) fn page_size(&self) -> usize {
+        if matches!(self, Self::Completion { catalog: true, .. }) {
+            1000
+        } else {
+            100
+        }
+    }
+
     fn sql(&self) -> Result<(String, Vec<RpcParameter>), E> {
         let (sql, values) = match self {
             Self::MariaTables { .. } | Self::MariaColumns { .. } | Self::MariaIndexes { .. } => return Err(E::InvalidParameter),
-            Self::Completion{after}=>{let (object,column)=after.split_once(':').ok_or(E::InvalidParameter)?;let object=nonnegative(object.parse().map_err(|_|E::InvalidParameter)?)?;let column=nonnegative(column.parse().map_err(|_|E::InvalidParameter)?)?;
-            ("SELECT TOP(101) CAST(CONCAT(o.object_id,':',c.column_id) AS nvarchar(40)), CAST(c.name AS nvarchar(128)), CAST(o.name AS nvarchar(128)), CAST(s.name AS nvarchar(128)) FROM sys.objects o JOIN sys.schemas s ON o.schema_id=s.schema_id JOIN sys.columns c ON c.object_id=o.object_id WHERE o.type IN ('U','V') AND o.is_ms_shipped=0 AND (o.object_id>@P1 OR (o.object_id=@P1 AND c.column_id>@P2)) ORDER BY o.object_id,c.column_id",vec![SqlType::Int(Some(object)),SqlType::Int(Some(column))])},
+            Self::Completion { after, .. } => {
+                let (object, column) = completion_cursor(after)?;
+                ("SELECT TOP(@P3) CAST(CONCAT(o.object_id,':',c.column_id) AS nvarchar(40)),
+                  CAST(c.name AS nvarchar(128)), CAST(o.name AS nvarchar(128)), CAST(s.name AS nvarchar(128))
+                  FROM sys.objects o JOIN sys.schemas s ON o.schema_id=s.schema_id
+                  JOIN sys.columns c ON c.object_id=o.object_id WHERE o.type IN ('U','V') AND o.is_ms_shipped=0
+                  AND (o.object_id>@P1 OR (o.object_id=@P1 AND c.column_id>@P2)) ORDER BY o.object_id,c.column_id",
+                 vec![SqlType::Int(Some(object)), SqlType::Int(Some(column)), SqlType::Int(Some(self.page_size() as i32 + 1))])
+            }
             Self::Databases { after } => {
                 if after.len()>512 || after.contains('\0') {return Err(E::InvalidParameter);}
                 ("SELECT TOP(101) CAST(name AS nvarchar(128)), CAST(name AS nvarchar(128)), N'database', N'' FROM sys.databases WHERE HAS_DBACCESS(name)=1 AND state=0 AND name > @P1 ORDER BY name",vec![SqlType::NVarchar(Some(SqlString::from_utf8_string(after.clone())),512)])
@@ -162,6 +221,11 @@ fn nonnegative(value: i32) -> Result<i32, E> {
         Ok(value)
     }
 }
+pub(super) fn completion_cursor(after: &str) -> Result<(i32, i32), E> {
+    let (object, column) = after.split_once(':').ok_or(E::InvalidParameter)?;
+    let parse = |text: &str| nonnegative(text.parse().map_err(|_| E::InvalidParameter)?);
+    Ok((parse(object)?, parse(column)?))
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub struct MetadataItem {
     pub id: String,
@@ -178,6 +242,7 @@ async fn read_metadata(
     client: &mut TdsClient,
     sql: String,
     parameters: Vec<RpcParameter>,
+    page_size: usize,
 ) -> Result<MetadataPage, E> {
     let mut result = client
         .execute_sp_executesql(sql, parameters, ExecuteOptions::new().timeout_secs(10))
@@ -188,7 +253,7 @@ async fn read_metadata(
         match result {
             StatementResult::Rows => {
                 while let Some(row) = client.next_row().await.map_err(classify)? {
-                    if items.len() >= 101 || row.len() != 4 {
+                    if items.len() > page_size || row.len() != 4 {
                         return Err(E::LimitReached);
                     }
                     let mut fields = Vec::new();
@@ -218,11 +283,35 @@ async fn read_metadata(
     }
     client.take_info_messages();
     client.close_query().await.map_err(classify)?;
-    let next = if items.len() > 100 {
-        items.truncate(100);
-        items.last().map(|item| item.id.clone())
-    } else {
-        None
-    };
-    Ok(MetadataPage { items, next })
+    MetadataPage::from_rows(items.into_iter().map(Ok), page_size)
+}
+
+impl MetadataPage {
+    pub(super) fn from_rows(
+        rows: impl IntoIterator<Item = Result<MetadataItem, E>>,
+        limit: usize,
+    ) -> Result<Self, E> {
+        let mut items: Vec<MetadataItem> = Vec::new();
+        let budget = if limit > 100 { 1 << 20 } else { 256 << 10 };
+        // Include the JSON envelope, separators, and room for the last row's
+        // continuation cursor even when the byte budget cuts a page short.
+        let mut bytes = br#"{"items":[],"next":null}"#.len();
+        for row in rows {
+            let item = row?;
+            if [&item.name, &item.kind, &item.detail, &item.id]
+                .iter()
+                .any(|field| field.len() > 2048)
+            {
+                return Err(E::LimitReached);
+            }
+            bytes += collab_database::encoded_size(&item, budget)? + 1;
+            let cursor_bytes = collab_database::encoded_size(&item.id, budget)?;
+            if items.len() == limit || bytes + cursor_bytes > budget {
+                let next = items.last().map(|item| item.id.clone());
+                return Ok(Self { items, next });
+            }
+            items.push(item);
+        }
+        Ok(Self { items, next: None })
+    }
 }

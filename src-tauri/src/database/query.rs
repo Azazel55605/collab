@@ -631,33 +631,66 @@ pub(super) fn failure(
 fn sql_error(error: mssql_tds::error::Error, batch: &SqlBatch) -> ExecutionError {
     let mut result = failure(E::QueryFailed, Some(batch.source), false);
     if let mssql_tds::error::Error::SqlServerError { diagnostics } = &error {
-        if let Some(first) = diagnostics.errors.first() {
+        if let Some(first) = super::driver::primary_error(diagnostics) {
             result.server_code = i32::try_from(first.number).ok();
-            if let Some(line) = first.line_number {
-                let start = batch
-                    .sql
-                    .split_inclusive('\n')
-                    .take(line.max(1) as usize - 1)
-                    .map(|l| l.encode_utf16().count() as u32)
-                    .sum::<u32>();
-                let count = batch
-                    .sql
-                    .split_inclusive('\n')
-                    .nth(line.max(1) as usize - 1)
-                    .unwrap_or("")
-                    .encode_utf16()
-                    .count() as u32;
-                result.source = Some(SourceRange {
-                    start_utf16: batch.source.start_utf16 + start,
-                    end_utf16: (batch.source.start_utf16 + start + count)
-                        .min(batch.source.end_utf16),
-                });
+            if let Some(source) = diagnostic_source(batch, first) {
+                result.source = Some(source);
             }
         }
     }
     result.code = classify(error);
     result.outcome_unknown = matches!(result.code, E::ConnectionFailed | E::Timeout);
     result
+}
+fn diagnostic_source(
+    batch: &SqlBatch,
+    error: &mssql_tds::error::SqlErrorInfo,
+) -> Option<SourceRange> {
+    // A routine's line number refers to its definition, not to the invoking SQL.
+    if error
+        .proc_name
+        .as_deref()
+        .is_some_and(|name| !name.is_empty())
+    {
+        return None;
+    }
+    let index = usize::try_from(error.line_number?.checked_sub(1)?).ok()?;
+    let mut lines = batch.sql.split_inclusive('\n');
+    let mut start = batch.source.start_utf16;
+    for _ in 0..index {
+        start += lines.next()?.encode_utf16().count() as u32;
+    }
+    let line = lines.next()?.trim_end_matches(['\r', '\n']);
+    // Only offsets from the submitted text cross IPC. Localized or ambiguous
+    // diagnostics still point to the reported line.
+    let prefix = match error.number {
+        102 => Some("Incorrect syntax near '"),
+        156 => Some("Incorrect syntax near the keyword '"),
+        207 => Some("Invalid column name '"),
+        208 => Some("Invalid object name '"),
+        209 => Some("Ambiguous column name '"),
+        _ => None,
+    };
+    if let Some(name) = prefix
+        .and_then(|prefix| error.message.strip_prefix(prefix))
+        .and_then(|rest| rest.strip_suffix("'."))
+        .filter(|name| !name.is_empty() && name.len() <= 512)
+    {
+        let mut matches = line.match_indices(name);
+        if let Some((at, _)) = matches.next() {
+            if matches.next().is_none() {
+                let start_utf16 = start + line[..at].encode_utf16().count() as u32;
+                return Some(SourceRange {
+                    start_utf16,
+                    end_utf16: start_utf16 + name.encode_utf16().count() as u32,
+                });
+            }
+        }
+    }
+    Some(SourceRange {
+        start_utf16: start,
+        end_utf16: start + line.encode_utf16().count() as u32,
+    })
 }
 async fn execute(
     client: &mut TdsClient,

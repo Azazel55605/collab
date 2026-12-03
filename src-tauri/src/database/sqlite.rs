@@ -73,14 +73,54 @@ impl Drop for Maintenance {
 }
 
 pub(super) fn classify(error: rusqlite::Error) -> E {
+    use rusqlite::{ffi, Error};
     use ErrorCode::*;
-    if error
-        .sqlite_error()
-        .is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_READONLY_DBMOVED)
-    {
-        return E::DatabaseMoved;
+    let (native, message) = match &error {
+        Error::SqlInputError { error, msg, .. } => (Some(error), Some(msg.as_str())),
+        Error::SqliteFailure(error, msg) => (Some(error), msg.as_deref()),
+        _ => (None, None),
+    };
+    match native.map(|error| error.extended_code) {
+        Some(ffi::SQLITE_READONLY_DBMOVED) => return E::DatabaseMoved,
+        Some(
+            ffi::SQLITE_CONSTRAINT_UNIQUE
+            | ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+            | ffi::SQLITE_CONSTRAINT_ROWID,
+        ) => return E::DuplicateKey,
+        Some(ffi::SQLITE_CONSTRAINT_NOTNULL) => return E::RequiredValue,
+        Some(ffi::SQLITE_CONSTRAINT_FOREIGNKEY | ffi::SQLITE_CONSTRAINT_CHECK) => {
+            return E::ConstraintViolation
+        }
+        Some(ffi::SQLITE_CONSTRAINT_TRIGGER) => return E::RaisedException,
+        Some(ffi::SQLITE_CONSTRAINT_DATATYPE | ffi::SQLITE_MISMATCH) => return E::InvalidValue,
+        // SQLite uses SQLITE_ERROR for several prepare errors. Classify its fixed
+        // wording locally; the remainder can contain SQL text or user values.
+        Some(ffi::SQLITE_ERROR) => {
+            let text = message.unwrap_or_default();
+            if text.starts_with("no such table:") || text.starts_with("no such view:") {
+                return E::UnknownObject;
+            }
+            if text.starts_with("no such column:")
+                || (text.starts_with("table ") && text.contains(" has no column named "))
+            {
+                return E::UnknownColumn;
+            }
+            if text.starts_with("ambiguous column name:") {
+                return E::AmbiguousColumn;
+            }
+            if text.starts_with("duplicate column name:") || text.ends_with(" already exists") {
+                return E::NameAlreadyExists;
+            }
+            if text.ends_with("syntax error")
+                || text.starts_with("unrecognized token:")
+                || text == "incomplete input"
+            {
+                return E::SqlSyntax;
+            }
+        }
+        _ => {}
     }
-    match error.sqlite_error_code() {
+    match native.map(|error| error.code) {
         Some(ReadOnly) => E::DatabaseReadOnly,
         Some(DatabaseBusy | DatabaseLocked | FileLockingProtocolFailed) => E::DatabaseLocked,
         Some(NotADatabase | DatabaseCorrupt) => E::InvalidDatabase,
@@ -338,22 +378,25 @@ impl Session {
     }
     pub(super) fn metadata(&self, request: MetadataRequest) -> Result<MetadataPage, E> {
         use MetadataRequest::*;
+        let page_size = request.page_size();
         let (sql, parameters) = match request {
             Databases { after } if after.len() <= 512 => ("SELECT 'main','main','database','' WHERE ?1 < 'main'", vec![Value::Text(after)]),
             Schemas { after } => ("SELECT '1','main','schema','' WHERE ?1 < 1", vec![Value::from(after)]),
             Objects { schema_id: 1, after } => ("SELECT CAST(rowid AS TEXT),name,upper(type),'' FROM main.sqlite_schema WHERE rowid>?1 AND type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY rowid LIMIT 101", vec![Value::from(after)]),
             Columns { object_id, after } => ("SELECT CAST(c.cid+1 AS TEXT),c.name,c.type,printf('nullable=%d generated=%d',NOT c.[notnull],c.hidden!=0) FROM main.sqlite_schema s JOIN pragma_table_xinfo(s.name,'main') c WHERE s.rowid=?1 AND s.type IN ('table','view') AND c.cid+1>?2 ORDER BY c.cid LIMIT 101", vec![Value::from(object_id), Value::from(after)]),
             Indexes { object_id, after } => ("SELECT CAST(i.seq+1 AS TEXT),i.name,'INDEX',printf('unique=%d primary=%d partial=%d',i.[unique],i.origin='pk',i.partial) FROM main.sqlite_schema s JOIN pragma_index_list(s.name,'main') i WHERE s.rowid=?1 AND s.type='table' AND i.seq+1>?2 ORDER BY i.seq LIMIT 101", vec![Value::from(object_id), Value::from(after)]),
-            Completion { after } => {
-                let (object, column) = after.split_once(':').ok_or(E::InvalidParameter)?;
-                let cursor = [object, column].into_iter().map(|part| part.parse::<i32>().ok().filter(|&id| id >= 0).map(Value::from).ok_or(E::InvalidParameter)).collect::<Result<Vec<_>, _>>()?;
-                ("SELECT printf('%d:%d',s.rowid,c.cid+1),c.name,s.name,'main' FROM main.sqlite_schema s JOIN pragma_table_xinfo(s.name,'main') c WHERE s.type IN ('table','view') AND s.name NOT GLOB 'sqlite_*' AND (s.rowid>?1 OR (s.rowid=?1 AND c.cid+1>?2)) ORDER BY s.rowid,c.cid LIMIT 101", cursor)
+            Completion { after, .. } => {
+                let (object, column) = super::driver::completion_cursor(&after)?;
+                ("SELECT printf('%d:%d',s.rowid,c.cid+1),c.name,s.name,'main' FROM main.sqlite_schema s
+                  JOIN pragma_table_xinfo(s.name,'main') c WHERE s.type IN ('table','view') AND s.name NOT GLOB 'sqlite_*'
+                  AND (s.rowid>?1 OR (s.rowid=?1 AND c.cid+1>?2)) ORDER BY s.rowid,c.cid LIMIT ?3",
+                 vec![Value::from(object), Value::from(column), Value::from((page_size + 1) as i32)])
             }
             _ => return Err(E::InvalidParameter),
         };
         self.inspect(|connection| {
             let mut statement = connection.prepare(sql).map_err(classify)?;
-            let mut items = statement
+            let items = statement
                 .query_map(rusqlite::params_from_iter(parameters), |row| {
                     Ok(MetadataItem {
                         id: row.get(0)?,
@@ -363,21 +406,8 @@ impl Session {
                     })
                 })
                 .map_err(classify)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(classify)?;
-            if items
-                .iter()
-                .any(|item| item.name.len() > 2048 || item.kind.len() > 2048)
-            {
-                return Err(E::LimitReached);
-            }
-            let next = if items.len() > 100 {
-                items.truncate(100);
-                items.last().map(|item| item.id.clone())
-            } else {
-                None
-            };
-            Ok(MetadataPage { items, next })
+                .map(|row| row.map_err(classify));
+            MetadataPage::from_rows(items, page_size)
         })
     }
 }
@@ -607,11 +637,12 @@ fn launch(
     let worker = session.clone();
     let runtime = tokio::runtime::Handle::current();
     let task = tokio::task::spawn_blocking(move || {
-        let (result, state) = run(&worker, &runtime, &mut output, &sql, &values);
-        (output, result, state)
+        let mut source = source;
+        let (result, state) = run(&worker, &runtime, &mut output, &sql, &values, &mut source);
+        (output, result, state, source)
     });
     tokio::spawn(async move {
-        let Ok((output, result, transaction)) = task.await else {
+        let Ok((output, result, transaction, source)) = task.await else {
             session.connection.lock().take();
             session.query.retire(true);
             return;
@@ -666,10 +697,52 @@ fn launch(
 type QueryError = (E, Option<i32>);
 fn sql_error(error: rusqlite::Error) -> QueryError {
     let code = match &error {
-        rusqlite::Error::SqliteFailure(error, _) => Some(error.extended_code),
+        rusqlite::Error::SqliteFailure(error, _) | rusqlite::Error::SqlInputError { error, .. } => {
+            Some(error.extended_code)
+        }
         _ => None,
     };
     (classify(error), code)
+}
+
+// SQLite's byte offset is relative to the remaining text passed to prepare.
+// Convert it to a range in the original UTF-16 editor selection.
+fn prepare_error_source(
+    error: &rusqlite::Error,
+    sql: &str,
+    range: SourceRange,
+) -> Option<SourceRange> {
+    let rusqlite::Error::SqlInputError {
+        sql: remaining,
+        offset,
+        msg,
+        ..
+    } = error
+    else {
+        return None;
+    };
+    let prefix = sql.strip_suffix(remaining.as_str())?;
+    let offset = usize::try_from(*offset).ok()?;
+    let before = remaining.get(..offset)?;
+    let start =
+        range.start_utf16 + (prefix.encode_utf16().count() + before.encode_utf16().count()) as u32;
+    let tail = &remaining[offset..];
+    let name = [
+        "no such column: ",
+        "ambiguous column name: ",
+        "no such table: ",
+    ]
+    .iter()
+    .find_map(|prefix| msg.strip_prefix(prefix))
+    .filter(|name| !name.is_empty() && name.len() <= 512 && tail.starts_with(name));
+    let length = name.map_or_else(
+        || tail.chars().next().map_or(0, char::len_utf16),
+        |name| name.encode_utf16().count(),
+    );
+    Some(SourceRange {
+        start_utf16: start,
+        end_utf16: start + length as u32,
+    })
 }
 
 fn run(
@@ -678,6 +751,7 @@ fn run(
     output: &mut Output,
     sql: &str,
     values: &[Value],
+    source: &mut Option<SourceRange>,
 ) -> (Result<FinishReason, QueryError>, TransactionState) {
     if let Err(error) = session.check_identity() {
         return (Err((error, None)), TransactionState::None);
@@ -695,7 +769,9 @@ fn run(
     ) {
         return (Err(sql_error(error)), TransactionState::Unknown);
     }
-    let result = match execute(connection, session, runtime, output, sql, values, deadline) {
+    let result = match execute(
+        connection, session, runtime, output, sql, values, deadline, source,
+    ) {
         Err((E::Cancelled, code)) if Instant::now() >= deadline => Err((E::Timeout, code)),
         result => result,
     };
@@ -718,6 +794,7 @@ fn execute(
     sql: &str,
     values: &[Value],
     deadline: Instant,
+    source: &mut Option<SourceRange>,
 ) -> Result<FinishReason, QueryError> {
     let mut batch = Batch::new(connection, sql);
     let mut set = 0u32;
@@ -730,7 +807,15 @@ fn execute(
         if Instant::now() >= deadline {
             return Err((E::Timeout, None));
         }
-        let Some(mut statement) = batch.next().map_err(sql_error)? else {
+        let Some(mut statement) = batch.next().map_err(|error| {
+            if let Some(location) =
+                source.and_then(|range| prepare_error_source(&error, sql, range))
+            {
+                *source = Some(location);
+            }
+            sql_error(error)
+        })?
+        else {
             return Ok(FinishReason::Complete);
         };
         let count = statement.column_count();

@@ -555,6 +555,21 @@ async fn phase2_fixture(token: &str, connection: &str) {
             _ => None,
         })
         .unwrap();
+    let catalog = metadata(
+        token,
+        connection,
+        Some(tab.clone()),
+        MetadataRequest::Completion {
+            after: "0:0".into(),
+            catalog: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(catalog
+        .items
+        .iter()
+        .any(|item| item.detail == "dbo" && item.kind == "phase2_cancel" && item.name == "id"));
     let sql = "-- 👋\nSELECT missing_phase2_column";
     let id = start_query(
         token,
@@ -570,7 +585,7 @@ async fn phase2_fixture(token: &str, connection: &str) {
     .unwrap();
     let (frames, status) = collect_query(token, &tab, &id).await;
     assert_eq!(status.phase, "idle");
-    assert!(frames.iter().any(|f|matches!(&f.event,R::Failed{error} if error.server_code==Some(207)&&error.source.unwrap().start_utf16==6)));
+    assert!(frames.iter().any(|f|matches!(&f.event,R::Failed{error} if error.code==E::UnknownColumn && error.server_code==Some(207) && error.source.unwrap().start_utf16==13)));
     let id = start_query(
         token,
         tab.clone(),

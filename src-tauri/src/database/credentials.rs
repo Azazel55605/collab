@@ -20,7 +20,10 @@ fn entry(owner: &str, id: &str) -> Result<keyring::Entry, E> {
 pub fn read(owner: &str, id: &str) -> Result<String, E> {
     entry(owner, id)?
         .get_password()
-        .map_err(|_| E::CredentialStoreUnavailable)
+        .map_err(|error| match error {
+            keyring::Error::NoEntry => E::PasswordRequired,
+            _ => E::CredentialStoreUnavailable,
+        })
 }
 pub fn save(owner: &str, id: &str, password: &str) -> Result<(), E> {
     entry(owner, id)?

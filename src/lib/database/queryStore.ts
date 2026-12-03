@@ -15,8 +15,11 @@ import type {
   DatabaseValue,
   DatabaseWorkspace,
 } from '../../types/database';
+import { databaseErrorCode } from '../databaseErrors';
 import { registerDatabaseDraftGuard } from '../databaseLifecycle';
 import { tauriCommands } from '../tauri';
+
+import type { CompletionCatalog } from './completionCatalog';
 
 export interface ResultSet {
   columns: DatabaseColumn[];
@@ -46,6 +49,8 @@ export function hasQueryDraft(tab: QueryTab) {
   );
 }
 export interface QueryTab {
+  catalog?: CompletionCatalog;
+  catalogRevision?: number;
   script: ScriptFile | null;
   edit?: EditDraft;
   browse: DatabaseBrowseRequest | null;
@@ -97,7 +102,12 @@ export function ensureQuery(binding: DatabaseBinding) {
 export function updateQuery(id: string, update: (tab: QueryTab) => QueryTab) {
   useDatabaseQueries.setState((state) => {
     const tab = state.tabs[id];
-    return tab ? { tabs: { ...state.tabs, [id]: update(tab) } } : state;
+    if (!tab) return state;
+    let next = update(tab);
+    if (next === tab) return state;
+    if (next.sql !== tab.sql && next.error?.source)
+      next = { ...next, error: { ...next.error, source: null } };
+    return { tabs: { ...state.tabs, [id]: next } };
   });
 }
 export function forgetQuery(id: string) {
@@ -165,11 +175,9 @@ export function applyFrame(tab: QueryTab, frame: DatabaseResultFrame): QueryTab 
       break;
     case 'failed':
       next.error = tab.browse ? { ...event.error, source: null } : event.error;
-      next.receiving = false;
       break;
     case 'finished':
       next.reason = event.reason;
-      next.receiving = false;
       break;
   }
   return next;
@@ -198,8 +206,20 @@ export async function executeQuery(
     counts: [],
     bytes: 0,
   }));
+  // DDL in an earlier batch can have succeeded even if a later statement fails.
+  // Refresh only after execution settles. Commit/rollback may change visibility.
+  const text =
+    selection && selection.end_utf16 > selection.start_utf16
+      ? before.sql.slice(selection.start_utf16, selection.end_utf16)
+      : before.sql;
+  const refreshCatalog =
+    !browse &&
+    (transaction
+      ? transaction !== 'begin'
+      : /\b(?:create|alter|drop|rename|sp_rename|commit|rollback)\b/i.test(text));
   let id: string | null = null;
   let after: number | null = null;
+  let terminal = false;
   try {
     id = browse
       ? await tauriCommands.databaseTableBrowse(token, binding, browse)
@@ -223,6 +243,7 @@ export async function executeQuery(
         updateQuery(binding.tab_id, (tab) => applyFrame(tab, poll.frame!));
         after = poll.frame.sequence;
         if (poll.frame.event.event === 'finished' || poll.frame.event.event === 'failed') {
+          terminal = true;
           // Release the final native credit; no idle polling remains after completion.
           const final = await tauriCommands.databaseQueryPoll(token, binding, id, after);
           updateQuery(binding.tab_id, (tab) => ({
@@ -248,18 +269,18 @@ export async function executeQuery(
       await new Promise((resolve) => setTimeout(resolve, poll.frame ? 0 : 40));
     }
   } catch (error) {
-    if (id) await tauriCommands.databaseQueryCancel(token, binding, id).catch(() => {});
-    const code =
-      typeof error === 'string'
-        ? error
-        : error instanceof Error
-          ? error.message
-          : 'connection_failed';
+    if (id && !terminal)
+      await tauriCommands.databaseQueryCancel(token, binding, id).catch(() => {});
+    const code = databaseErrorCode(error);
     updateQuery(binding.tab_id, (tab) => ({
       ...tab,
-      receiving: false,
       status: id ? tab.status : before.status,
-      error: { code, source: null, server_code: null, outcome_unknown: !!id },
+      error: tab.error ?? {
+        code,
+        source: null,
+        server_code: null,
+        outcome_unknown: !!id && !terminal,
+      },
     }));
     if (id) {
       const deadline = Date.now() + 15000;
@@ -275,6 +296,12 @@ export async function executeQuery(
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
+  } finally {
+    updateQuery(binding.tab_id, (tab) => ({
+      ...tab,
+      receiving: false,
+      catalogRevision: id && refreshCatalog ? (tab.catalogRevision ?? 0) + 1 : tab.catalogRevision,
+    }));
   }
 }
 

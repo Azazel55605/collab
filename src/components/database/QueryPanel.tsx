@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { FileCode2, FolderOpen, History, Play, Save, Square } from 'lucide-react';
+import { FileCode2, FolderOpen, History, Play, RefreshCw, Save, Square } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { type CatalogTable, loadCompletionCatalog } from '../../lib/database/completionCatalog';
 import {
   ensureQuery,
   executeQuery,
@@ -12,7 +13,12 @@ import {
 } from '../../lib/database/queryStore';
 import { openTableEdit } from '../../lib/database/tableEditing';
 import { exportResults } from '../../lib/database/values';
-import { databaseError, databaseQueryError } from '../../lib/databaseErrors';
+import {
+  databaseError,
+  databaseQueryError,
+  diagnosticIdentifier,
+  sourceLocation,
+} from '../../lib/databaseErrors';
 import { documentVaultIdentity } from '../../lib/documentPaneContext';
 import { tauriCommands } from '../../lib/tauri';
 import { createVaultClient } from '../../lib/vaultClient';
@@ -39,19 +45,23 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '../ui/resi
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 
 import ResultGrid from './ResultGrid';
-import SqlEditor, { type SqlEditorHandle, type SqlSchema } from './SqlEditor';
+import SqlEditor, { type SqlEditorHandle } from './SqlEditor';
 import TableEditDialog from './TableEditDialog';
+
+const noTables: CatalogTable[] = [];
 
 export default function QueryPanel({
   token,
   binding,
   sqlite,
   engine = 'sql_server',
+  schemaRevision = 0,
 }: {
   token: string;
   binding: DatabaseBinding;
   sqlite?: DatabaseSqliteFile;
   engine?: DatabaseEngine;
+  schemaRevision?: number;
 }) {
   const maria = engine === 'maria_db';
   const tab = useDatabaseQueries((state) => state.tabs[binding.tab_id]);
@@ -69,9 +79,6 @@ export default function QueryPanel({
   const script = tab?.script ?? null;
   const [fileAction, setFileAction] = useState<'open' | 'save' | null>(null);
   const [path, setPath] = useState('query.sql');
-  const [schema, setSchema] = useState<SqlSchema>({});
-  const [cursor, setCursor] = useState('0:0');
-  const [schemaCount, setSchemaCount] = useState(0);
   const [working, setWorking] = useState(false);
   const [confirmCommit, setConfirmCommit] = useState(false);
   useEffect(() => {
@@ -86,6 +93,24 @@ export default function QueryPanel({
   const retired = ['retired', 'outcome_unknown'].includes(status.phase);
   const editingBusy = !!tab?.edit?.busy;
   const canControlTransaction = !running && !retired && !editingBusy;
+  const catalogIdle =
+    !!tab && !running && !retired && !editingBusy && status.transaction === 'none';
+  const revision = tab?.catalogRevision ?? 0;
+  useEffect(() => {
+    if (catalogIdle) void loadCompletionCatalog(token, binding, schemaRevision);
+  }, [catalogIdle, token, binding, revision, schemaRevision]);
+  const catalog =
+    tab?.catalog?.token === token &&
+    tab.catalog.revision === revision &&
+    tab.catalog.schemaRevision === schemaRevision
+      ? tab.catalog
+      : undefined;
+  const catalogLabel =
+    catalog?.state === 'loading'
+      ? 'Loading SQL suggestions…'
+      : catalog?.state === 'failed'
+        ? 'Retry SQL suggestions'
+        : 'Refresh SQL suggestions';
   const result = tab?.results[Number(set)];
   const sets = useMemo(() => Object.keys(tab?.results ?? {}), [tab?.results]);
   const job = async (action: () => Promise<void>) => {
@@ -102,38 +127,18 @@ export default function QueryPanel({
     if (!tab || running || retired || editingBusy) return;
     void executeQuery(token, binding, selection ? editor.current?.selection() : undefined);
   };
-  const completion = () =>
-    void job(async () => {
-      const page = await tauriCommands.databaseMetadata(token, binding.connection_id, binding, {
-        kind: 'completion',
-        after: cursor,
-      });
-      const next: SqlSchema = structuredClone(schema);
-      for (const item of page.items) {
-        if (!Object.prototype.hasOwnProperty.call(next, item.detail)) {
-          Object.defineProperty(next, item.detail, { value: {}, enumerable: true });
-        }
-        const tables = next[item.detail];
-        if (!Object.prototype.hasOwnProperty.call(tables, item.kind)) {
-          Object.defineProperty(tables, item.kind, { value: [], enumerable: true });
-        }
-        tables[item.kind].push(item.name);
-      }
-      setSchema(next);
-      setSchemaCount((v) => v + page.items.length);
-      setCursor(page.next ?? '');
-    });
   const file = async () => {
     if (!vault || locked || !tab) throw 'wrong_binding';
-    if (!path.toLowerCase().endsWith('.sql')) throw 'invalid_parameter';
+    if (!path.toLowerCase().endsWith('.sql')) throw 'invalid_script_path';
     const client = createVaultClient(vault);
     const identity = documentVaultIdentity(vault)!;
     if (fileAction === 'open') {
-      if (tab.dirty) throw 'unresolved_session';
+      if (tab.dirty) throw 'dirty_script';
       const document = await client.readDocument(path);
       if (new TextEncoder().encode(document.content).length > 1024 * 1024) throw 'limit_reached';
       const current = useDatabaseQueries.getState().tabs[binding.tab_id];
-      if (!current || current.sql !== tab.sql) throw 'unresolved_session';
+      if (!current) throw 'wrong_binding';
+      if (current.sql !== tab.sql) throw 'dirty_script';
       updateQuery(binding.tab_id, (t) => ({
         ...t,
         sql: document.content,
@@ -165,6 +170,7 @@ export default function QueryPanel({
     setFileAction(null);
   };
   const stopped = tab?.reason && tab.reason !== 'complete' ? tab.reason : null;
+  const errorName = tab?.error && diagnosticIdentifier(tab.sql, tab.error);
   const messagesCount =
     (tab?.messages.length ?? 0) + (tab?.counts.length ?? 0) + Number(!!tab?.error);
   const showMessages =
@@ -277,15 +283,27 @@ export default function QueryPanel({
           >
             <Save />
           </DocumentTopBarIconButton>
-          <DocumentTopBarButton
-            disabled={working || running || !cursor || schemaCount >= 1000}
-            onClick={completion}
-            title="Load table and column names for autocompletion"
+          <DocumentTopBarIconButton
+            disabled={!catalogIdle || catalog?.state === 'loading'}
+            onClick={() => void loadCompletionCatalog(token, binding, schemaRevision, true)}
+            aria-label={catalogLabel}
+            title={catalogLabel}
           >
-            Completion schema ({schemaCount})
-          </DocumentTopBarButton>
+            <RefreshCw className={catalog?.state === 'loading' ? 'animate-spin' : undefined} />
+          </DocumentTopBarIconButton>
         </div>
       </DocumentToolStrip>
+      {catalog?.state === 'failed' && (
+        <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+          SQL name suggestions are unavailable. {catalog.error}
+        </p>
+      )}
+      {catalog?.partial && (
+        <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+          SQL suggestions include part of this database’s catalog. Browse metadata to find other
+          objects.
+        </p>
+      )}
       <div
         className="flex shrink-0 items-center gap-2 overflow-x-auto px-2 pb-2"
         aria-label="Browse table or view"
@@ -386,7 +404,7 @@ export default function QueryPanel({
               value={tab.sql}
               engine={engine}
               readOnly={running}
-              schema={schema}
+              schema={catalog?.tables ?? noTables}
               handle={editor}
               onRun={() => run(true)}
               onSave={() => {
@@ -402,7 +420,6 @@ export default function QueryPanel({
                   ...t,
                   sql: value,
                   dirty: true,
-                  error: t.error?.source ? { ...t.error, source: null } : t.error,
                 }))
               }
             />
@@ -473,6 +490,8 @@ export default function QueryPanel({
                   <div role="alert" className="pb-2 text-destructive">
                     {databaseQueryError(tab.error.code, engine)}
                     {tab.error.server_code !== null && ` Database error ${tab.error.server_code}.`}
+                    {tab.error.source && ' ' + sourceLocation(tab.sql, tab.error.source) + '.'}
+                    {errorName && <code className="ml-1 font-mono">{errorName}</code>}
                     {tab.error.outcome_unknown &&
                       ' Outcome unknown. Verify the database before rerunning; no query is replayed automatically.'}
                     {tab.error.source && (

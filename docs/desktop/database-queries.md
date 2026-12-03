@@ -18,8 +18,13 @@ A standalone `GO` line separates sequential server batches. The lexer respects
 strings, quoted/bracketed identifiers, line comments and nested block comments.
 `GO -- comment` and `GO--comment` work. SQLCMD directives and GO repeat counts are
 rejected before any batch runs. Selections and error locations use UTF-16 offsets,
-including text containing emoji; an error offers **Show source** and the numeric
-SQL Server error code. Raw backend error strings are not forwarded.
+including text containing emoji. **Messages** explains syntax, missing or ambiguous
+names, key and constraint violations, and other recognized failures. It shows
+the engine error number and, when the source identifies it, the unresolved name.
+**Show source** jumps to the submitted
+selection, the SQL Server line or matching identifier, or the SQLite prepare
+error position. Editing or replacing the draft clears the jump. Driver messages
+can contain SQL values, so native adapters send a diagnostic category and offsets.
 
 **Cancel query** requests cooperative cancellation and waits for bounded protocol
 settlement. Cancellation does not undo already committed statements. Each new
@@ -59,9 +64,17 @@ natively; a contains-text filter is a bound parameter with literal LIKE escaping
 The preview stops at 500 rows and does not imply a stable sort or pagination key.
 Use SQL for an explicit order, projection or more specific query.
 
-**Load completion schema** loads visible schema/table/column names on demand in
-100-column pages, up to 1,000 columns. Completion never opens another connection
-profile or executes user text. Metadata permissions can hide objects.
+The SQL editor loads the current login’s visible tables, views and columns when
+a query tab becomes idle. Type a name or press **Ctrl+Space**. After
+`FROM` or `JOIN`, choose a table or view. With `FROM Orders AS o` in the
+statement, typing `o.` offers its columns. Shared column names in joins include
+the table alias. SQL Server table suggestions include their schema.
+
+The tab caches at most 1,000 catalog columns within a 1 MiB budget. A partial
+catalog is marked in the editor. Typing uses the cached names. Schema changes
+and completed transactions refresh the catalog when the tab is idle. Use
+**Refresh SQL suggestions** after another session changes the database or
+permissions. A catalog failure leaves keyword completion and SQL editing available.
 
 **Export loaded CSV** and **Export typed JSON** export only the current retained
 result set. They never rerun SQL. Truncation markers remain visible; JSON retains
@@ -212,7 +225,7 @@ session pins the selected file until you close the tab. Read-only mode opens
 the file with SQLite's read-only flag. If the path is moved or replaced, close
 the tab and select the intended file again.
 
-Browse the `main` schema or load it for completion. The SQLite SQL editor
+Browse the `main` schema or use the names loaded by the query editor. The SQLite SQL editor
 executes semicolon-separated statements and uses the same typed results,
 cancellation, export, and manual transaction controls. The local driver
 restricts SQL to the selected database and disallows attachment, extension

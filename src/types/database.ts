@@ -52,7 +52,7 @@ export interface DatabaseWorkspace {
   sqlite_files?: DatabaseSqliteFile[];
 }
 export type DatabaseMetadataRequest =
-  | { kind: 'completion'; after: string }
+  | { kind: 'completion'; after: string; catalog?: boolean }
   | { kind: 'databases' | 'maria_tables'; after: string }
   | { kind: 'maria_columns'; table: string; after: number }
   | { kind: 'maria_indexes'; table: string; after: string }
