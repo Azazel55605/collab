@@ -38,7 +38,7 @@ export function LectureMenuItems({ item, date }: Request) {
   );
 }
 
-export function lectureMaterials(item: CalendarEvent, vault: VaultMeta) {
+function lectureMaterials(item: CalendarEvent, vault: VaultMeta) {
   const paths = item.attachments.flatMap((entry) => {
     if (
       entry.kind !== 'vaultFile' ||

@@ -6,7 +6,7 @@ import { useVaultStore } from '../../store/vaultStore';
 import type { CalendarEvent } from '../../types/calendar';
 import type { NoteFile } from '../../types/vault';
 
-import { CalendarLectureProvider, lectureMaterials, LectureMenuItems } from './CalendarLecture';
+import { CalendarLectureProvider, LectureMenuItems } from './CalendarLecture';
 
 vi.mock('../ui/context-menu', () => ({
   ContextMenuItem: ({
@@ -55,13 +55,15 @@ beforeEach(() => {
   );
 });
 it('configures a series without creating a note and reopens the dated note on a repeated start', async () => {
-  expect(lectureMaterials(item, vault)).toEqual(['handout.pdf', 'practice.sql']);
   render(
     <CalendarLectureProvider profileId="p">
       <LectureMenuItems item={item} date="2026-12-03" />
     </CalendarLectureProvider>,
   );
   fireEvent.click(screen.getByText('Lecture setup…'));
+  expect(screen.getByText('handout.pdf')).toBeTruthy();
+  expect(screen.getByText('practice.sql')).toBeTruthy();
+  expect(screen.queryByText('other.pdf')).toBeNull();
   fireEvent.click(screen.getByText('Save setup'));
   expect(client.createDocument).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Start lecture'));
