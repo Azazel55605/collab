@@ -225,6 +225,9 @@ Container Registry and run with a single production Compose file.
 
 - Multi-column drag-and-drop boards
 - Card attachments to vault files
+- Create a card from a desktop vault, direct, group or channel message. Pick
+  the destination board, column and assignee before saving. The card links back
+  to the message through the reader's own account.
 - Assignees, tags, checklists, due-date oriented views, and archived cards
 - Calendar and timeline views
 - Default column tags and optional auto-apply-on-move behavior

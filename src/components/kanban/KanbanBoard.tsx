@@ -101,6 +101,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 
 import CalendarView from './CalendarView';
 import CardDialog from './CardDialog';
+import { ChatCardForm } from './ChatCardForm';
 import { ColumnTagsPrompt } from './ColumnTagsPrompt';
 import { KanbanAutomationsDialog } from './KanbanAutomationsDialog';
 import KanbanCardView from './KanbanCard';
@@ -1140,6 +1141,7 @@ export default function KanbanBoardView() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
+      <ChatCardForm />
       <DocumentTopBar
         title={getDocumentBaseName(relativePath, 'Board')}
         subtitle={getDocumentFolderPath(relativePath)}

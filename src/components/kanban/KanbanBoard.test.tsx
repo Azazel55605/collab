@@ -4,9 +4,12 @@ import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { documentVaultIdentity } from '../../lib/documentPaneContext';
+import { useChatCardStore } from '../../store/chatCardStore';
 import { useCollabStore } from '../../store/collabStore';
 import { useKanbanStore } from '../../store/kanbanStore';
-import type { KanbanBoard } from '../../types/kanban';
+import { useVaultStore } from '../../store/vaultStore';
+import { type KanbanBoard, normalizeKanbanBoard } from '../../types/kanban';
 
 import KanbanBoardView from './KanbanBoard';
 
@@ -175,6 +178,30 @@ function Harness() {
 
   return <KanbanBoardView />;
 }
+
+it('saves a chat card with its edited title and source in the selected board', () => {
+  const vault = { id: 'class', name: 'Class', path: '/class', lastOpened: 1, isEncrypted: false };
+  const source = { kind: 'vault' as const, vaultId: vault.id, messageId: 'message-37' };
+  useVaultStore.setState({ vault });
+  useChatCardStore.setState({
+    draft: {
+      title: 'Prepare lab',
+      source,
+      target: { scope: documentVaultIdentity(vault)!, board: 'Boards/test.kanban' },
+    },
+  });
+  render(<Harness />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Card title' }), {
+    target: { value: 'Prepare the SQL lab' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Create card' }));
+  const cards = normalizeKanbanBoard(kanbanContext.board).columns[0].cards;
+  expect(cards[cards.length - 1]).toMatchObject({
+    title: 'Prepare the SQL lab',
+    sourceMessage: source,
+  });
+  expect(useChatCardStore.getState().draft).toBeNull();
+});
 
 describe('KanbanBoard archive view', () => {
   beforeEach(() => {

@@ -47,6 +47,19 @@ beforeEach(() => {
 });
 
 describe('hosted chat boundary', () => {
+  it('opens a bounded historical window at an exact message sequence', async () => {
+    const { result } = renderHook(() => useHostedChat(scope, true));
+    await waitFor(() => expect(result.current.authorized).toBe(true));
+    api.hostedVaultRequest.mockResolvedValue(page('target', '9007199254740993'));
+    await act(() => result.current.around('9007199254740993'));
+    expect(
+      api.hostedVaultRequest.mock.calls.some((call) =>
+        String(call[2]).includes('before=9007199254740994'),
+      ),
+    ).toBe(true);
+    expect(result.current.messages.map((message) => message.id)).toEqual(['target']);
+    expect(result.current.earlier).toBe(true);
+  });
   it('preserves BIGINT cursor precision and includes server and account in identity', () => {
     expect(compareChatSequence('9007199254740992', '9007199254740993')).toBeLessThan(0);
     expect(compareChatSequence('99', '100')).toBeLessThan(0);

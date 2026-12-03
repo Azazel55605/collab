@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CheckCircle2, Circle } from 'lucide-react';
 
+import { openCardSource } from '../../lib/chatCardLinks';
 import { cn } from '../../lib/utils';
 import { useCollabStore } from '../../store/collabStore';
 import { useEditorStore } from '../../store/editorStore';
@@ -11,6 +12,7 @@ import { useVaultStore } from '../../store/vaultStore';
 import { getCardAttachmentPaths, type KanbanCard } from '../../types/kanban';
 import type { NoteFile } from '../../types/vault';
 import { useKanbanContext } from '../../views/KanbanPage';
+import { Button } from '../ui/button';
 import { Dialog, DialogContent } from '../ui/dialog';
 import { Textarea } from '../ui/textarea';
 
@@ -291,6 +293,18 @@ export default function CardDialog({ card: initialCard, columnId, onClose }: Pro
         <div className="flex flex-1 min-h-0">
           {/* Main column */}
           <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto px-6 py-5">
+            {draft.sourceMessage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  void openCardSource(draft.sourceMessage!);
+                }}
+              >
+                Open source message
+              </Button>
+            )}
             {/* Description */}
             <section>
               <label className="section-label">Description</label>

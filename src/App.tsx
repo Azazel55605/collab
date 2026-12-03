@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 
 import { toast } from 'sonner';
 
@@ -26,6 +26,7 @@ import { useDesktopQuitGuard } from './lib/useDesktopQuitGuard';
 import { useDocumentResourceLifecycle } from './lib/useDocumentResourceLifecycle';
 import { useOcrCacheLifecycle } from './lib/useOcrCacheLifecycle';
 import { useServerAutoReconnect } from './lib/useServerAutoReconnect';
+import { useChatCardStore } from './store/chatCardStore';
 import { useCollabStore } from './store/collabStore';
 import { useEditorStore } from './store/editorStore';
 import { useServerStore } from './store/serverStore';
@@ -107,7 +108,9 @@ function vaultIdentity(vault: VaultMeta) {
   return vault.kind === 'hosted' ? `${vault.serverUrl}|${vault.hostedVaultId}` : vault.path;
 }
 
+const ChatCardDestination = lazy(() => import('./components/kanban/ChatCardDestination'));
 export default function App() {
+  const choosingChatBoard = useChatCardStore((state) => !!state.draft && !state.draft.target);
   useDesktopQuitGuard();
   useDocumentResourceLifecycle();
   useOcrCacheLifecycle();
@@ -451,6 +454,11 @@ export default function App() {
           <div className="app-launcher-enter">
             <VaultPicker />
           </div>
+        )}
+        {choosingChatBoard && (
+          <Suspense fallback={null}>
+            <ChatCardDestination />
+          </Suspense>
         )}
         <SettingsModalHost />
         {isVaultManagerOpen && <VaultManagerModal />}
