@@ -166,10 +166,6 @@ shell’s directional workspace entrance. The main pane starts its entrance when
 the deferred view resolves.
 
 Opening or activating a document tab transfers keyboard focus to its pane.
-Document spot links carry a vault ID, relative file path and a PDF page, media
-time, heading, slide ID or worksheet cell. Markdown and chat open them through
-the current account's vault inventory. Each viewer applies the position once
-its content is ready.
 The shell hands focus to a document's keyboard target, such as the sheet grid or
 PDF viewport, when it mounts and the pane still owns focus.
 
@@ -696,6 +692,11 @@ Icon search uses a sliced posting-index build and bounded LRU in `lib/nerdFontIc
 ```ts
 { insertAround(before, after), insertLine(prefix), insertSnippet(text), insertFootnote() }
 ```
+
+Document spot links carry a vault ID, relative file path and a PDF page, media
+time, heading, slide ID or worksheet cell. Markdown and chat open them through
+the current account's vault inventory. Each viewer applies the position once
+its content is ready.
 
 **CodeMirror extensions active:**
 

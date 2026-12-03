@@ -33,3 +33,42 @@ it('locates duplicate Markdown headings while skipping fenced examples', () => {
     ['A', 1],
   ]);
 });
+
+it('opens an accessible file and applies a timestamp once metadata is ready', async () => {
+  const { renderHook, waitFor } = await import('@testing-library/react');
+  const { useEditorStore } = await import('../store/editorStore');
+  const { useVaultStore } = await import('../store/vaultStore');
+  const { openSpotLink, useDocumentSpot } = await import('./documentSpots');
+  const vault: LocalVaultMeta = {
+    id: 'loc',
+    path: '/v',
+    name: 'v',
+    lastOpened: 1,
+    isEncrypted: false,
+  };
+  const path = 'class.mp4';
+  useEditorStore.getState().resetSession(vault.path);
+  useVaultStore.setState({
+    vault,
+    isVaultLocked: false,
+    fileTree: [
+      { name: path, relativePath: path, isFolder: false, extension: 'mp4', size: 1, modifiedAt: 1 },
+    ],
+  });
+  const link = spotLink(vault, path, { kind: 'time', value: 87 }, '1:27');
+  const received: number[] = [];
+  openSpotLink(link.slice(link.indexOf('](#') + 2, -1));
+  await waitFor(() => expect(useEditorStore.getState().activeTabPath).toBe(path));
+  const hook = renderHook(
+    ({ ready }: { ready: boolean }) =>
+      useDocumentSpot(path, ready, (spot) => {
+        if (spot.kind === 'time') received.push(spot.value);
+      }),
+    { initialProps: { ready: false } },
+  );
+  expect(received).toEqual([]);
+  hook.rerender({ ready: true });
+  hook.rerender({ ready: true });
+  expect(received).toEqual([87]);
+  hook.unmount();
+});

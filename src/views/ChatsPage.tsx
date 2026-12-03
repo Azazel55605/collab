@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import { ConversationAccounts } from '../components/conversations/ConversationAccounts';
 import { useServerStore } from '../store/serverStore';
 import { useUiStore } from '../store/uiStore';
@@ -14,6 +16,16 @@ export default function ChatsPage({
   standalone = true,
   sidebarOpen,
 }: { standalone?: boolean; sidebarOpen?: boolean } = {}) {
+  useEffect(() => {
+    const open = (event: Event) => {
+      const href = (event as CustomEvent<unknown>).detail;
+      if (typeof href !== 'string' || !href.startsWith('#collab-document?')) return;
+      event.preventDefault();
+      void import('../lib/documentSpots').then(({ openSpotLink }) => openSpotLink(href));
+    };
+    window.addEventListener('chat:open-document-spot', open);
+    return () => window.removeEventListener('chat:open-document-spot', open);
+  }, []);
   const connections = useServerStore((state) => state.connections);
   return (
     <main className={`desktop-conversations ${standalone ? '' : 'embedded'}`}>

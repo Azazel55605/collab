@@ -1,5 +1,7 @@
 import { memo, useMemo } from 'react';
 
+import { toast } from 'sonner';
+
 import { openNonVaultMarkdownPreviewLink } from '../editor/markdownLinkOpen';
 
 import { renderChatMarkdown } from './chatFormat';
@@ -21,9 +23,14 @@ export const ConversationMarkdown = memo(function ConversationMarkdown({
         // Never navigate the app webview; hand links to the system browser.
         event.preventDefault();
         const href = anchor.getAttribute('href')!;
-        if (href.startsWith('#collab-document?'))
-          void import('../../lib/documentSpots').then(({ openSpotLink }) => openSpotLink(href));
-        else openNonVaultMarkdownPreviewLink(anchor.href);
+        if (href.startsWith('#collab-document?')) {
+          const request = new CustomEvent('chat:open-document-spot', {
+            detail: href,
+            cancelable: true,
+          });
+          if (window.dispatchEvent(request))
+            toast.info('Open this location link in Collab desktop.');
+        } else openNonVaultMarkdownPreviewLink(anchor.href);
       }}
     />
   );
