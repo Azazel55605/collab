@@ -3,10 +3,7 @@ import { type MutableRefObject, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { toast } from 'sonner';
 
-import { createVaultClient } from '../../lib/vaultClient';
-import { flattenVaultFiles, getVaultDocumentTitle } from '../../lib/vaultLinks';
 import { useVaultStore } from '../../store/vaultStore';
-import { vaultCan } from '../../types/vault';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -21,6 +18,7 @@ import {
   getEditorShortcutKey,
   hasPrimaryModifier,
 } from './editorShortcutKeys';
+import { captureNoteSelection, extractSelectedNote } from './extractSelection';
 import { insertAroundSelection } from './useMarkdownEditorHandle';
 
 type ClipboardLike = {
@@ -128,7 +126,7 @@ type Props = {
 export function MarkdownEditorContextMenu({ containerRef, viewRef, relativePath }: Props) {
   const vault = useVaultStore((state) => state.vault);
   const [canExtract, setCanExtract] = useState(false);
-  const [selection, setSelection] = useState<ReturnType<typeof selectedNoteText>>(null);
+  const [selection, setSelection] = useState<ReturnType<typeof captureNoteSelection>>(null);
   const withView = (fn: (view: EditorView) => void | Promise<void>) => () => {
     const view = viewRef.current;
     if (!view) return;
@@ -139,10 +137,7 @@ export function MarkdownEditorContextMenu({ containerRef, viewRef, relativePath 
     <>
       <ContextMenu
         onOpenChange={(open) => {
-          if (open)
-            setCanExtract(
-              !!selectedNoteText(viewRef.current) && !!vault && vaultCan(vault, 'file.create'),
-            );
+          if (open) setCanExtract(!!captureNoteSelection(viewRef.current, vault, relativePath));
         }}
       >
         <ContextMenuTrigger asChild>
@@ -183,7 +178,9 @@ export function MarkdownEditorContextMenu({ containerRef, viewRef, relativePath 
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!canExtract}
-            onSelect={() => setSelection(selectedNoteText(viewRef.current))}
+            onSelect={() =>
+              setSelection(captureNoteSelection(viewRef.current, vault, relativePath))
+            }
           >
             Extract to linked note…
           </ContextMenuItem>
@@ -237,52 +234,19 @@ export function MarkdownEditorContextMenu({ containerRef, viewRef, relativePath 
             if (!open) setSelection(null);
           }}
           onSubmit={async (input) => {
-            const name = input.replace(/\.md$/i, '').trim();
-            if (!name || name.startsWith('.') || /[\\/:*?"<>|#[\]]/.test(name) || /\.$/.test(name))
-              throw new Error('Enter a file name without path or link punctuation.');
-            const folder = relativePath.slice(0, relativePath.lastIndexOf('/') + 1);
-            const path = folder + name + '.md';
-            const current = () => {
-              const state = useVaultStore.getState();
-              return (
-                state.vault === vault &&
-                !state.isVaultLocked &&
-                viewRef.current === selection.view &&
-                !selection.view.state.readOnly &&
-                selection.view.state.doc === selection.doc
-              );
-            };
-            if (!current()) throw new Error('The source note changed. Select the text again.');
-            await createVaultClient(vault).createDocument(path, selection.text);
-            if (current()) {
-              const duplicate = flattenVaultFiles(useVaultStore.getState().fileTree).some(
-                (file) =>
-                  file.relativePath !== path &&
-                  /\.md$/i.test(file.name) &&
-                  getVaultDocumentTitle(file.name).toLowerCase() === name.toLowerCase(),
-              );
-              const link = duplicate ? `[[${path}|${name}]]` : `[[${name}]]`;
-              selection.view.dispatch({
-                changes: { from: selection.from, to: selection.to, insert: link },
-                selection: { anchor: selection.from + link.length },
-              });
-            } else
+            const { path, linked } = await extractSelectedNote(
+              selection,
+              input,
+              () => viewRef.current,
+            );
+            if (!linked)
               toast.info(
                 `Created ${path}. The source changed while saving, so the selection was kept.`,
               );
             setSelection(null);
-            if (useVaultStore.getState().vault === vault)
-              await useVaultStore.getState().refreshFileTree();
           }}
         />
       )}
     </>
   );
-}
-
-function selectedNoteText(view: EditorView | null) {
-  if (!view || view.state.readOnly || view.state.selection.ranges.length !== 1) return null;
-  const { from, to } = view.state.selection.main;
-  if (from === to) return null;
-  return { view, doc: view.state.doc, from, to, text: view.state.sliceDoc(from, to) };
 }
