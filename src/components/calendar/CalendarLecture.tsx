@@ -21,7 +21,7 @@ import { FormDialog, FormField } from '../ui/form-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
 type Request = { item: CalendarEvent; date: string };
-type Setup = Request & { key: string; vault: VaultMeta };
+type Setup = Request & { key: string; vault: VaultMeta; configure: boolean };
 const LectureContext = createContext<((request: Request, configure: boolean) => void) | null>(null);
 export function LectureMenuItems({ item, date }: Request) {
   const request = useContext(LectureContext);
@@ -148,7 +148,7 @@ export function CalendarLectureProvider({
           target.item.recurrenceSeriesId ?? target.item.id,
         ]);
       const stored = localStorage.getItem(key);
-      const next = { ...target, key, vault };
+      const next = { ...target, key, vault, configure };
       if (!configure && stored !== null) {
         void start(next, stored);
         return;
@@ -170,12 +170,13 @@ export function CalendarLectureProvider({
           }}
           title="Lecture setup"
           description={`Create a dated note for each occurrence of ${setup.item.title} in ${setup.vault.name}. Attached vault files open alongside it.`}
-          submitLabel="Save and start lecture"
+          submitLabel={setup.configure ? 'Save setup' : 'Save and start lecture'}
           busy={busy}
           error={error}
           onSubmit={async () => {
             localStorage.setItem(setup.key, template);
-            await start(setup, template);
+            if (setup.configure) setSetup(null);
+            else await start(setup, template);
           }}
         >
           <FormField
