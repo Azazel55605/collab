@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { ResultSet } from './queryStore';
-import { exportResults, valueText } from './values';
+import { exportResults, markdownResultTable, valueText } from './values';
 
 it('exports loaded exact typed data and protects CSV formulas in headers and text cells', () => {
   const result: ResultSet = {
@@ -37,5 +37,9 @@ it('exports loaded exact typed data and protects CSV formulas in headers and tex
   expect(csv).toContain('"-9223372036854775808"');
   expect(csv).toContain('[truncated]');
   expect(JSON.parse(exportResults(result, true))).toEqual(result);
+  expect(markdownResultTable(result)).toContain('| -9223372036854775808 |\n| NULL |\n|  |');
+  expect(
+    markdownResultTable({ ...result, rows: [[{ kind: 'text', value: 'a|b\r\n<img>' }]] }),
+  ).toBe('| =header() |\n| --- |\n| a&#124;b<br>&#60;img&#62; |');
   expect(valueText({ kind: 'null' })).not.toBe(valueText({ kind: 'text', value: '' }));
 });
