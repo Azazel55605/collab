@@ -4,6 +4,8 @@ import { Send } from 'lucide-react';
 
 import { useCollabIdentity } from '../../../lib/collabIdentity';
 import { createCollabTransport } from '../../../lib/collabTransport';
+import { documentVaultIdentity } from '../../../lib/documentPaneContext';
+import { draftChatCard, useChatCardStore } from '../../../store/chatCardStore';
 import { useCollabStore } from '../../../store/collabStore';
 import { hasWorkspaceSidebar, useUiStore } from '../../../store/uiStore';
 import { useVaultStore } from '../../../store/vaultStore';
@@ -12,12 +14,23 @@ import { Button } from '../../ui/button';
 import { Textarea } from '../../ui/textarea';
 import { useCollabContext } from '../CollabProvider';
 
-function MessageRow({ msg, isSelf }: { msg: ChatMessage; isSelf: boolean }) {
+function MessageRow({
+  msg,
+  isSelf,
+  onCard,
+}: {
+  msg: ChatMessage;
+  isSelf: boolean;
+  onCard: () => void;
+}) {
   const date = new Date(msg.timestamp);
   const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className={`flex gap-2 px-3 py-1.5 ${isSelf ? 'flex-row-reverse' : ''}`}>
+    <div
+      id={`vault-message-${msg.id}`}
+      className={`group flex gap-2 px-3 py-1.5 ${isSelf ? 'flex-row-reverse' : ''}`}
+    >
       <div
         className="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-semibold text-white mt-0.5"
         style={{ backgroundColor: msg.userColor }}
@@ -28,6 +41,15 @@ function MessageRow({ msg, isSelf }: { msg: ChatMessage; isSelf: boolean }) {
         <div className="flex items-baseline gap-1.5 mb-0.5">
           {!isSelf && <span className="text-xs font-medium">{msg.userName}</span>}
           <span className="text-[10px] text-muted-foreground">{timeStr}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-5 opacity-0 group-hover:opacity-100 focus:opacity-100"
+            onClick={onCard}
+            aria-label="Create Kanban card from message"
+          >
+            Create card
+          </Button>
         </div>
         <div
           className={`px-2.5 py-1.5 rounded-xl text-sm break-words whitespace-pre-wrap ${
@@ -89,6 +111,7 @@ export function ChatPanel() {
   const collabTab = useUiStore((state) => state.collabTab);
   const identity = useCollabIdentity();
   const peers = useCollabStore((state) => state.peers);
+  const linkedMessage = useChatCardStore((state) => state.vaultMessage);
   const chatMessages = useCollabStore((state) => state.chatMessages);
   const appendChatMessage = useCollabStore((state) => state.appendChatMessage);
   const setChatTypingUntil = useCollabStore((state) => state.setChatTypingUntil);
@@ -174,6 +197,20 @@ export function ChatPanel() {
     transport,
   ]);
 
+  useEffect(() => {
+    if (
+      !linkedMessage ||
+      linkedMessage.scope !== documentVaultIdentity(vault) ||
+      collabTab !== 'chat' ||
+      sidebarPanel !== 'collab'
+    )
+      return;
+    const element = document.getElementById('vault-message-' + linkedMessage.id);
+    if (element) {
+      element.scrollIntoView({ block: 'center' });
+      useChatCardStore.setState({ vaultMessage: null });
+    }
+  }, [vault, linkedMessage, chatMessages, collabTab, sidebarPanel]);
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -194,6 +231,20 @@ export function ChatPanel() {
 
   return (
     <div className="flex flex-col h-full">
+      {linkedMessage &&
+        linkedMessage.scope === documentVaultIdentity(vault) &&
+        !chatMessages.some((msg) => msg.id === linkedMessage.id) && (
+          <div role="status" className="p-2 text-xs text-muted-foreground">
+            The source message is outside the available vault chat history.{' '}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => useChatCardStore.setState({ vaultMessage: null })}
+            >
+              Dismiss
+            </Button>
+          </div>
+        )}
       <div className="flex-1 overflow-y-auto py-2 min-h-0">
         {chatMessages.length === 0 ? (
           <p className="px-3 py-8 text-xs text-muted-foreground text-center">
@@ -201,7 +252,23 @@ export function ChatPanel() {
           </p>
         ) : (
           chatMessages.map((msg) => (
-            <MessageRow key={msg.id} msg={msg} isSelf={msg.userId === identity.userId} />
+            <MessageRow
+              key={msg.id}
+              msg={msg}
+              isSelf={msg.userId === identity.userId}
+              onCard={() => {
+                if (vault)
+                  draftChatCard(
+                    {
+                      kind: 'vault',
+                      vaultId: vault.kind === 'hosted' ? vault.hostedVaultId : vault.id,
+                      serverUrl: vault.kind === 'hosted' ? vault.serverUrl : undefined,
+                      messageId: msg.id,
+                    },
+                    msg.content,
+                  );
+              }}
+            />
           ))
         )}
         {typingUsers.length > 0 && <TypingIndicator users={typingUsers} />}

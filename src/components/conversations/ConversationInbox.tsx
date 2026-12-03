@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ArrowLeft, Hash, Pin, PinOff, Users, X } from 'lucide-react';
@@ -15,6 +16,7 @@ import {
 import { tauriCommands } from '../../lib/tauri';
 import { useHostedChat } from '../../lib/useHostedChat';
 import { type ChatPreferences, DEFAULT_CHAT_PREFERENCES } from '../../store/chatPreferences';
+import { useConversationNavigation } from '../../store/conversationNavigation';
 import type {
   ConversationAccount,
   ConversationMember,
@@ -25,6 +27,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
+import { ConversationCardAction } from './ConversationCardAction';
 import { type ComposerMode, ConversationComposer } from './ConversationComposer';
 import { ConversationMarkdown } from './ConversationMarkdown';
 import { ConversationMessageItem, type MessageActions } from './ConversationMessage';
@@ -253,7 +256,50 @@ export function ConversationThread({
       void chat.poll();
     }
   }
+  const createCard = useContext(ConversationCardAction);
+  const destination = useConversationNavigation((state) => state.destination);
+  const requested = useRef<typeof destination>(null);
+  const completed = useRef<typeof destination>(null);
+  useEffect(() => {
+    if (
+      !destination?.message ||
+      destination.serverUrl !== account.serverUrl ||
+      destination.accountId !== account.accountId ||
+      destination.conversationId !== conversation.id ||
+      !chat.authorized ||
+      chat.busy ||
+      completed.current === destination
+    )
+      return;
+    const element = document.getElementById('conversation-message-' + destination.message.id);
+    if (element) {
+      completed.current = destination;
+      element.scrollIntoView({ block: 'center' });
+      element.classList.add('flash');
+      window.setTimeout(() => element.classList.remove('flash'), 1200);
+    } else if (requested.current !== destination) {
+      requested.current = destination;
+      void chat.around(destination.message.sequence);
+    } else {
+      completed.current = destination;
+      setActionError('This message is unavailable to your account.');
+    }
+  }, [destination, account.serverUrl, account.accountId, conversation.id, chat]);
   const actions: MessageActions = {
+    createCard:
+      createCard && enabled
+        ? (message) =>
+            createCard(
+              {
+                kind: 'conversation',
+                serverUrl: account.serverUrl,
+                conversationId: conversation.id,
+                messageId: message.id,
+                sequence: message.sequence,
+              },
+              message.content,
+            )
+        : undefined,
     react: (message, emoji, reacted) =>
       void change(async () =>
         chat.patch(

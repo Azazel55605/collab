@@ -79,7 +79,7 @@ export function useHostedChat(
   const loading = useRef(false);
   const sending = useRef(false);
 
-  async function load(mode: 'latest' | 'older' | 'new' = 'latest') {
+  async function load(mode: 'latest' | 'older' | 'new' | 'message' = 'latest', before?: string) {
     if (loading.current || !current.current.connected) return;
     const request = current.current;
     const ticket = generation.current;
@@ -90,21 +90,26 @@ export function useHostedChat(
     try {
       const page = await request.transport.read(
         request.scope,
-        mode === 'older'
-          ? { before: previous.before! }
-          : mode === 'new' && previous.after
-            ? {
-                after: previous.after,
-                ...(request.transport.revisions && previous.revision
-                  ? { changes: previous.revision }
-                  : {}),
-              }
-            : {},
+        mode === 'message'
+          ? { before }
+          : mode === 'older'
+            ? { before: previous.before! }
+            : mode === 'new' && previous.after
+              ? {
+                  after: previous.after,
+                  ...(request.transport.revisions && previous.revision
+                    ? { changes: previous.revision }
+                    : {}),
+                }
+              : {},
       );
       if (current.current.key !== request.key || ticket !== generation.current) return;
       setState((value) => {
         const map = new Map(
-          (mode === 'latest' ? [] : value.messages).map((message) => [message.id, message]),
+          (mode === 'latest' || mode === 'message' ? [] : value.messages).map((message) => [
+            message.id,
+            message,
+          ]),
         );
         if (!(mode === 'new' && value.earlier)) {
           for (const message of page.messages) map.set(message.id, message);
@@ -126,7 +131,7 @@ export function useHostedChat(
           authorized: true,
           before: mode === 'new' ? value.before : page.nextBefore,
           after: mode === 'older' ? value.after : page.nextAfter,
-          earlier: mode === 'older' || (mode === 'new' && value.earlier),
+          earlier: mode === 'older' || mode === 'message' || (mode === 'new' && value.earlier),
           error: null,
           // Older pages must not skip changes the window has not fetched yet.
           revision: mode === 'older' ? value.revision : (page.revision ?? value.revision),
@@ -255,6 +260,10 @@ export function useHostedChat(
       : initial(key)),
     refresh: () => load('latest'),
     older: () => load('older'),
+    around: (sequence: string) =>
+      /^\d{1,19}$/.test(sequence)
+        ? load('message', (BigInt(sequence) + BigInt(1)).toString())
+        : Promise.resolve(),
     /** Pull new messages and changes now, e.g. after an edit elsewhere. */
     poll: () => load('new'),
     /** Apply a server-confirmed message change without waiting for a poll. */

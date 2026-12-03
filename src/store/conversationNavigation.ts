@@ -4,6 +4,7 @@ interface ConversationDestination {
   serverUrl: string;
   accountId: string;
   conversationId: string;
+  message?: { id: string; sequence: string };
 }
 export const useConversationNavigation = create<{
   destination: ConversationDestination | null;
