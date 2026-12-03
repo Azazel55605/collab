@@ -41,6 +41,7 @@ export default function TabBar() {
 
   // Live element refs for each tab, keyed by path, used to hit-test the pointer.
   const tabRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const middlePress = useRef<{ element: HTMLElement; path: string } | null>(null);
   // { path, side } — which tab and which edge the insert line should appear on
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
 
@@ -93,6 +94,28 @@ export default function TabBar() {
     });
   }, [registerDropResolver]);
 
+  useEffect(() => {
+    const clear = () => {
+      middlePress.current = null;
+    };
+    const release = (event: MouseEvent) => {
+      const tab = middlePress.current;
+      if (event.button !== 1 || !tab) return;
+      clear();
+      // WebKitGTK pastes PRIMARY on release, even into an already-focused editor.
+      event.preventDefault();
+      if (event.target instanceof Node && tab.element.contains(event.target)) closeTab(tab.path);
+    };
+    window.addEventListener('mousedown', clear, true);
+    window.addEventListener('mouseup', release, true);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('mousedown', clear, true);
+      window.removeEventListener('mouseup', release, true);
+      window.removeEventListener('blur', clear);
+    };
+  }, [closeTab]);
+
   if (openTabs.length === 0) return null;
 
   const handleTabClick = (relativePath: string, type: string) => {
@@ -103,11 +126,11 @@ export default function TabBar() {
     else setActiveView('editor');
   };
 
-  const handleTabMiddleClick = (event: React.MouseEvent, relativePath: string) => {
+  const handleTabPress = (event: React.MouseEvent<HTMLElement>, path: string) => {
     if (event.button !== 1) return;
     event.preventDefault();
     event.stopPropagation();
-    closeTab(relativePath);
+    middlePress.current = { element: event.currentTarget, path };
   };
 
   const getTabIcon = ({ type, relativePath }: (typeof openTabs)[number]) => {
@@ -146,7 +169,7 @@ export default function TabBar() {
                     e,
                   )
                 }
-                onMouseDown={(event) => handleTabMiddleClick(event, tab.relativePath)}
+                onMouseDown={(event) => handleTabPress(event, tab.relativePath)}
                 onClick={() => handleTabClick(tab.relativePath, tab.type)}
                 className={cn(
                   'tab-active relative flex items-center gap-1.5 px-3 h-8 text-xs cursor-pointer whitespace-nowrap',
@@ -176,6 +199,7 @@ export default function TabBar() {
                 )}
 
                 <button
+                  aria-label={`Close ${tab.title}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();

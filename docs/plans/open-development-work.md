@@ -45,6 +45,10 @@ work from being mistaken for an active roadmap item.
 
 ### Desktop Performance And Correctness Audit
 
+- [x] Close desktop file tabs on middle-button release and consume the gesture through release over another pane.
+- [x] Reproduced the unintended paste on the original tab bar with WebKitGTK 2.54.4, GTK 3 and a private X11 primary selection. Active and background closes, release over the editor and an intentional editor paste passed with the fix.
+- [ ] Confirm the gesture in a packaged Hyprland session with the user's clipboard configuration.
+
 Reviewed separately on **2026-10-14**. The
 [desktop audit](../audits/desktop-performance-and-bugs-2026-10-14.md) is complete:
 8 bug entries, 10 investigation items and 70 optimization opportunities with
