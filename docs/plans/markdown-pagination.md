@@ -100,3 +100,10 @@ mismatch`, alongside upstream dependency download errors. Server health checks
 See [security advisory tracking](../build/security-advisories.md) for the affected
 versions and backport removal conditions. Native database and print acceptance
 remain the platform release checks listed above.
+
+### Print image repair
+
+The desktop print preview lists vault images that failed to load or decode.
+**Find in note** selects the source reference. **Locate file** replaces its
+destination with a selected vault image and reopens the preview. Concurrent
+edits require a fresh preview before replacement.
