@@ -148,6 +148,7 @@ fn metadata_and_grid_edits_support_without_rowid_and_reject_keyless() {
     );
     assert!(file
         .metadata(MetadataRequest::Completion {
+            catalog: false,
             after: "0:0".into()
         })
         .unwrap()
@@ -422,7 +423,9 @@ fn deferred_constraint_failure_is_a_confirmed_rollback() {
             }],
         })
         .unwrap();
-    assert!(matches!(result, ApplyResult::Rejected { failure } if failure.code == E::QueryFailed));
+    assert!(
+        matches!(result, ApplyResult::Rejected { failure } if failure.code == E::ConstraintViolation)
+    );
     assert!(file.clean());
     assert!(file.edit_load(request("children")).unwrap().rows.is_empty());
 }
@@ -475,4 +478,86 @@ async fn closing_a_backpressured_session_releases_the_file_and_rolls_back() {
         .query_row("SELECT count(*) FROM items", [], |row| row.get(0))
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn returns_actionable_errors_and_the_position_in_a_selected_multi_statement_script() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = open(&dir.path().join("diagnostics.sqlite"), OpenMode::Create).unwrap();
+    file.inspect(|db| db.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY, title TEXT NOT NULL); INSERT INTO items VALUES(1,'present')").map_err(classify)).unwrap();
+    let prefix = "-- 🧪\n";
+    let selected = "SELECT '🌍';\nSELECT missing_field FROM items";
+    let sql = format!("{prefix}{selected}");
+    let from = prefix.encode_utf16().count() as u32;
+    let id = start(
+        file.clone(),
+        binding(),
+        sql.clone(),
+        Some(SourceRange {
+            start_utf16: from,
+            end_utf16: sql.encode_utf16().count() as u32,
+        }),
+    )
+    .unwrap();
+    let events = drain(&file, &id).await;
+    let Some(ResultEvent::Failed { error }) = events.last() else {
+        panic!("expected an unknown column")
+    };
+    assert_eq!(error.code, E::UnknownColumn);
+    assert_eq!(error.server_code, Some(1));
+    let location = error.source.unwrap();
+    assert_eq!(
+        location.start_utf16,
+        from + "SELECT '🌍';\nSELECT ".encode_utf16().count() as u32
+    );
+    assert_eq!(
+        location.end_utf16 - location.start_utf16,
+        "missing_field".len() as u32
+    );
+    for (sql, expected) in [
+        ("SELECT * FROM absent", E::UnknownObject),
+        ("SELEC 1", E::SqlSyntax),
+        (
+            "INSERT INTO items VALUES(1,'private_value')",
+            E::DuplicateKey,
+        ),
+        ("INSERT INTO items(id) VALUES(2)", E::RequiredValue),
+    ] {
+        let id = start(file.clone(), binding(), sql.into(), None).unwrap();
+        let events = drain(&file, &id).await;
+        assert!(
+            matches!(events.last(),Some(ResultEvent::Failed{error}) if error.code==expected && !error.outcome_unknown)
+        );
+        assert!(!serde_json::to_string(&events)
+            .unwrap()
+            .contains("private_value"));
+    }
+}
+
+#[test]
+fn completion_catalog_collects_more_than_one_explorer_page_and_marks_the_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = open(&dir.path().join("catalog.sqlite"), OpenMode::Create).unwrap();
+    file.inspect(|db| {
+        let cols = (0..100)
+            .map(|i| format!("c{i} INT"))
+            .collect::<Vec<_>>()
+            .join(",");
+        for i in 0..11 {
+            db.execute_batch(&format!("CREATE TABLE t{i} ({cols})"))
+                .map_err(classify)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    for (catalog, expected) in [(false, 100), (true, 1000)] {
+        let page = file
+            .metadata(MetadataRequest::Completion {
+                after: "0:0".into(),
+                catalog,
+            })
+            .unwrap();
+        assert_eq!(page.items.len(), expected);
+        assert!(page.next.is_some());
+    }
 }

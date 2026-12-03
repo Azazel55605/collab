@@ -52,6 +52,7 @@ beforeEach(() => {
   useDatabaseQueries.setState({ tabs: {} });
   useVaultStore.setState({ vault: null, isVaultLocked: false });
   ensureQuery(binding);
+  vi.mocked(tauriCommands.databaseMetadata).mockResolvedValue({ items: [], next: null });
   vi.mocked(tauriCommands.databaseQueryStatus).mockResolvedValue({
     query_id: null,
     phase: 'idle',
@@ -149,24 +150,76 @@ it('creates a new script instead of reusing a version from a copied vault with t
 
 it('opens the lower Messages pane for a failed query and retains the error while editing', async () => {
   render(<QueryPanel token="token" binding={binding} />);
+  fireEvent.change(screen.getByLabelText('SQL editor'), {
+    target: { value: 'SELECT missing FROM items' },
+  });
   act(() =>
     updateQuery(binding.tab_id, (tab) => ({
       ...tab,
       error: {
-        code: 'query_failed',
-        server_code: 102,
+        code: 'unknown_column',
+        server_code: 207,
         outcome_unknown: false,
-        source: { start_utf16: 0, end_utf16: 6 },
+        source: { start_utf16: 7, end_utf16: 14 },
       },
     })),
   );
   const messages = await screen.findByLabelText('Query messages');
-  expect(within(messages).getByRole('alert').textContent).toContain('Database error 102');
+  expect(within(messages).getByRole('alert').textContent).toContain('column or qualified name');
+  expect(within(messages).getByRole('alert').textContent).toContain('Database error 207');
+  expect(within(messages).getByText('missing')).toBeTruthy();
   expect(screen.getByRole('tab', { name: 'Messages (1)' }).getAttribute('data-state')).toBe(
     'active',
   );
   expect(within(messages).getByRole('button', { name: 'Show source' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('SQL editor'), { target: { value: 'SELECT 1' } });
-  expect(within(messages).getByRole('alert').textContent).toContain('Database error 102');
+  expect(within(messages).getByRole('alert').textContent).toContain('Database error 207');
+  expect(within(messages).queryByText('missing')).toBeNull();
   expect(within(messages).queryByRole('button', { name: 'Show source' })).toBeNull();
+});
+
+it('loads names automatically, reuses the tab catalog and refreshes it explicitly', async () => {
+  const metadata = vi.mocked(tauriCommands.databaseMetadata);
+  metadata.mockResolvedValue({
+    items: [{ id: '1:1', name: 'quantity', kind: 'items', detail: 'dbo' }],
+    next: null,
+  });
+  const first = render(<QueryPanel token="token" binding={binding} />);
+  await waitFor(() =>
+    expect(useDatabaseQueries.getState().tabs.panel.catalog?.tables[0]?.columns).toEqual([
+      'quantity',
+    ]),
+  );
+  expect(metadata).toHaveBeenCalledTimes(1);
+  first.unmount();
+  render(<QueryPanel token="token" binding={binding} />);
+  expect(metadata).toHaveBeenCalledTimes(1);
+  metadata.mockRejectedValueOnce('permission_denied');
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh SQL suggestions' }));
+  await screen.findByText(/SQL name suggestions are unavailable.*permission/);
+  expect(useDatabaseQueries.getState().tabs.panel.catalog?.tables).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry SQL suggestions' }));
+  await waitFor(() =>
+    expect(useDatabaseQueries.getState().tabs.panel.catalog?.state).toBe('ready'),
+  );
+  expect(tauriCommands.databaseQueryStart).not.toHaveBeenCalled();
+});
+
+it('discards late catalog results after a workspace change and reports a partial catalog', async () => {
+  let finish!: (page: { items: never[]; next: null }) => void;
+  vi.mocked(tauriCommands.databaseMetadata)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce({
+      items: [{ id: '2:1', name: 'newColumn', kind: 'currentTable', detail: 'dbo' }],
+      next: '2:1',
+    });
+  const view = render(<QueryPanel token="old" binding={binding} />);
+  view.rerender(<QueryPanel token="new" binding={binding} />);
+  await screen.findByText(/part of this database’s catalog/);
+  await act(async () => finish({ items: [], next: null }));
+  expect(useDatabaseQueries.getState().tabs.panel.catalog?.tables[0]?.name).toBe('currentTable');
 });

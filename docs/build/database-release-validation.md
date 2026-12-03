@@ -54,6 +54,13 @@ driver reports an unknown outcome and retires the tab. The SQLite
 regression closed a session while its result queue was full and verified
 that the file was released and its uncommitted write rolled back.
 
+On 2026-12-03, the native SQL Server 2019, 2022 and 2025 and MariaDB 10.11 and
+11.4 fixtures checked catalog loading and missing-column diagnostics. SQL Server
+and SQLite tests checked error offsets in submitted text containing emoji.
+Chromium keyboard tests with a sample catalog opened the suggestion popup and
+inserted a quoted alias column and a schema-qualified table. Component tests
+covered refresh failures and the query console’s source jump.
+
 ## Automated Coverage
 
 | Area                           | Evidence                                                                                                                                                                                                                                                        | Remaining qualification                                                                                                                       |
@@ -84,6 +91,10 @@ strings, private SQL, and result data.
 
 ### Functional And Failure Cases
 
+- [ ] In a packaged app, complete a visible table, a column after a JOIN alias
+      and a quoted identifier. Change permissions or schema in a second session
+      and refresh suggestions. Check the source jump for an invalid column and
+      the recovery guidance for a duplicate key.
 - [ ] Connect with valid, expired or revoked credentials. Verify a wrong
       hostname and an unknown CA fail. Rotate saved credentials and check that
       profile switching clears live sessions.

@@ -60,8 +60,22 @@ fn server_code(error: &sqlx::Error) -> Option<i32> {
 fn classify(error: &sqlx::Error) -> E {
     match server_code(error) {
         Some(1045 | 1698) => E::AuthenticationFailed,
-        Some(1044 | 1049 | 1142 | 1143 | 1227 | 1370) => E::PermissionDenied,
-        Some(1205 | 1213) => E::DatabaseLocked,
+        Some(1044 | 1142 | 1143 | 1227 | 1370) => E::PermissionDenied,
+        Some(1049) => E::DatabaseUnavailable,
+        Some(1064 | 1149) => E::SqlSyntax,
+        Some(1051 | 1109 | 1146) => E::UnknownObject,
+        Some(1054) => E::UnknownColumn,
+        Some(1052) => E::AmbiguousColumn,
+        Some(1007 | 1050 | 1060 | 1061) => E::NameAlreadyExists,
+        Some(1022 | 1062) => E::DuplicateKey,
+        Some(1048 | 1364) => E::RequiredValue,
+        Some(1451 | 1452 | 4025) => E::ConstraintViolation,
+        Some(1264 | 1292 | 1366 | 1406) => E::InvalidValue,
+        Some(1136) => E::ColumnCountMismatch,
+        Some(1205) => E::DatabaseLocked,
+        Some(1213) => E::Deadlock,
+        Some(1644) => E::RaisedException,
+        Some(1365) => E::DivisionByZero,
         Some(1969 | 3024) => E::Timeout,
         Some(1153) => E::LimitReached,
         Some(_) => E::QueryFailed,
@@ -166,6 +180,9 @@ impl Live {
             result = timeout(METADATA_TIMEOUT, async {
                 let mut query = sqlx::query(sql);
                 for parameter in parameters { query = query.bind(parameter); }
+                if matches!(request, MetadataRequest::Completion { .. }) {
+                    query = query.bind((request.page_size() + 1) as u32);
+                }
                 let rows = query.fetch_all(client).await.map_err(|e| classify(&e))?;
                 let mut items = Vec::new();
                 for row in rows {
@@ -179,12 +196,7 @@ impl Live {
                     }
                     items.push(MetadataItem { id, name, kind, detail });
                 }
-                let next = if items.len() > 100 {
-                    items.truncate(100);
-                    items.last().map(|item| item.id.clone())
-                } else { None };
-                collab_database::encoded_size(&items, 256 << 10)?;
-                Ok(MetadataPage { items, next })
+                MetadataPage::from_rows(items.into_iter().map(Ok), request.page_size())
             }) => result.unwrap_or(Err(E::Timeout)),
         };
         if result.is_err() {
@@ -223,12 +235,12 @@ fn metadata_query(
             "SELECT INDEX_NAME,INDEX_NAME,MAX(INDEX_TYPE),CONCAT('unique=',IF(MAX(NON_UNIQUE)=0,'yes','no'),', columns=',COUNT(*)) FROM information_schema.STATISTICS WHERE BINARY TABLE_SCHEMA = BINARY ? AND BINARY TABLE_NAME = BINARY ? AND BINARY INDEX_NAME > BINARY ? GROUP BY INDEX_NAME,BINARY INDEX_NAME ORDER BY BINARY INDEX_NAME LIMIT 101",
             vec![database.into(), cursor(table)?, cursor(after)?],
         ),
-        Completion { after } => {
+        Completion { after, .. } => {
             let (table, ordinal): (String, u32) = if after == "0:0" { (String::new(), 0) } else {
                 serde_json::from_str(&cursor(after)?).map_err(|_| E::InvalidParameter)?
             };
             (
-                "SELECT CAST(ORDINAL_POSITION AS CHAR),COLUMN_NAME,TABLE_NAME,TABLE_SCHEMA FROM information_schema.COLUMNS WHERE BINARY TABLE_SCHEMA=BINARY ? AND (BINARY TABLE_NAME>BINARY ? OR (BINARY TABLE_NAME=BINARY ? AND ORDINAL_POSITION>CAST(? AS UNSIGNED))) ORDER BY BINARY TABLE_NAME,ORDINAL_POSITION LIMIT 101",
+                "SELECT CAST(ORDINAL_POSITION AS CHAR),COLUMN_NAME,TABLE_NAME,TABLE_SCHEMA FROM information_schema.COLUMNS WHERE BINARY TABLE_SCHEMA=BINARY ? AND (BINARY TABLE_NAME>BINARY ? OR (BINARY TABLE_NAME=BINARY ? AND ORDINAL_POSITION>CAST(? AS UNSIGNED))) ORDER BY BINARY TABLE_NAME,ORDINAL_POSITION LIMIT ?",
                 vec![database.into(), table.clone(), table, ordinal.to_string()],
             )
         }

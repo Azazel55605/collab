@@ -7,16 +7,18 @@ import {
   completionKeymap,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { MariaSQL, MSSQL, sql, SQLite, type SQLNamespace } from '@codemirror/lang-sql';
 import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 
+import type { CatalogTable } from '../../lib/database/completionCatalog';
 import { useUiStore } from '../../store/uiStore';
 import type { DatabaseEngine } from '../../types/database';
 import { editorCompletionOptions } from '../editor/editorCompletionIcons';
 import { editorCompletionTheme } from '../editor/editorCompletionTheme';
 import { buildMarkdownHighlightStyle } from '../editor/markdownEditorTheme';
+
+import { sqlEditorLanguage } from './sqlCatalogCompletion';
 
 function buildSqlTheme(dark: boolean) {
   return EditorView.theme(
@@ -49,53 +51,6 @@ export interface SqlEditorHandle {
   selection: () => { start_utf16: number; end_utf16: number } | undefined;
   focusRange: (from: number, to: number) => void;
 }
-export type SqlSchema = Record<string, Record<string, string[]>>;
-function sqlEditorLanguage(schema: SqlSchema, engine: DatabaseEngine) {
-  const maria = engine === 'maria_db';
-  const quote = maria ? '`' : '"';
-  const quoteIdentifier = (label: string) => quote + label.split(quote).join(quote + quote) + quote;
-  const namespace = (
-    label: string,
-    type: 'namespace' | 'table',
-    children: SQLNamespace,
-  ): SQLNamespace => ({
-    self: {
-      label,
-      type,
-      apply: !maria && /^[a-z_][a-z_0-9]*$/.test(label) ? undefined : quoteIdentifier(label),
-    },
-    children,
-  });
-  return sql({
-    dialect: engine === 'sqlite' ? SQLite : engine === 'maria_db' ? MariaSQL : MSSQL,
-    schema: Object.fromEntries(
-      Object.entries(schema).map(([name, tables]) => [
-        name,
-        namespace(
-          name,
-          'namespace',
-          Object.fromEntries(
-            Object.entries(tables).map(([table, columns]) => [
-              table,
-              namespace(
-                table,
-                'table',
-                maria
-                  ? columns.map((label) => ({
-                      label,
-                      type: 'property',
-                      apply: quoteIdentifier(label),
-                    }))
-                  : columns,
-              ),
-            ]),
-          ),
-        ),
-      ]),
-    ),
-  });
-}
-
 export default function SqlEditor({
   value,
   schema,
@@ -108,7 +63,7 @@ export default function SqlEditor({
 }: {
   value: string;
   readOnly: boolean;
-  schema: SqlSchema;
+  schema: CatalogTable[];
   engine?: DatabaseEngine;
   onChange: (value: string) => void;
   onRun: () => void;

@@ -112,8 +112,8 @@ per connection. No query history or result persistence is introduced.
 
 The native API accepts a typed request for databases, schemas, objects, columns or
 indexes plus a cursor; it accepts no SQL from the frontend. Queries use fixed statements and bound parameters against SQL Server system
-catalogs, MariaDB information schema, or SQLite schema tables and pragmas. Each query
-fetches 101 bounded rows to return 100 plus a continuation cursor. Field casts,
+catalogs, MariaDB information schema, or SQLite schema tables and pragmas. Explorer requests
+fetch 101 bounded rows to return 100 plus a continuation cursor. Query tabs can request a bounded completion catalog of up to 1,000 columns in one metadata read. Field casts,
 row/field checks and one-page rendering bound this path; metadata is not collected
 into an unbounded cache. Empty lists explain that permissions may hide objects.
 

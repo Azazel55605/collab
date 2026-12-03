@@ -138,6 +138,26 @@ it('cancels a protocol failure without replaying SQL', async () => {
   expect(tauriCommands.databaseQueryCancel).toHaveBeenCalledWith('token', binding, 'q');
   expect(useDatabaseQueries.getState().tabs.t.error?.code).toBe('invalid_sequence');
 });
+it('keeps the query busy until the terminal frame is acknowledged', async () => {
+  const status = { ...useDatabaseQueries.getState().tabs.t.status, query_id: 'q' };
+  vi.mocked(tauriCommands.databaseQueryStart).mockResolvedValue('q');
+  let acknowledge!: () => void;
+  vi.mocked(tauriCommands.databaseQueryPoll)
+    .mockResolvedValueOnce({ status, frame: frame({ event: 'finished', reason: 'complete' }, 0) })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          acknowledge = () => resolve({ status, frame: null });
+        }),
+    );
+  const execution = executeQuery('token', binding);
+  await vi.waitFor(() => expect(acknowledge).toBeTypeOf('function'));
+  await executeQuery('token', binding);
+  expect(tauriCommands.databaseQueryStart).toHaveBeenCalledTimes(1);
+  acknowledge();
+  await execution;
+  expect(useDatabaseQueries.getState().tabs.t.receiving).toBe(false);
+});
 it('guards dirty SQL by profile and clears it only after native profile teardown succeeds', () => {
   updateQuery('t', (t) => ({ ...t, dirty: true, sql: 'private SQL' }));
   expect(hasDatabaseDrafts('p')).toBe(true);
@@ -160,4 +180,28 @@ it('drops result and SQL caches when a native registry snapshot retires their se
     durable_credentials: true,
   });
   expect(useDatabaseQueries.getState().tabs).toEqual({});
+});
+
+it('invalidates the catalog after a DDL batch and keeps the original diagnostic if final acknowledgement fails', async () => {
+  updateQuery('t', (tab) => ({
+    ...tab,
+    sql: 'CREATE TABLE example (id INT); SELECT missing FROM example',
+  }));
+  vi.mocked(tauriCommands.databaseQueryStart).mockResolvedValue('q');
+  const error = {
+    code: 'unknown_column',
+    server_code: 207,
+    source: { start_utf16: 38, end_utf16: 45 },
+    outcome_unknown: false,
+  };
+  const status = { ...useDatabaseQueries.getState().tabs.t.status, query_id: 'q' };
+  vi.mocked(tauriCommands.databaseQueryPoll)
+    .mockResolvedValueOnce({ status, frame: frame({ event: 'failed', error }, 0) })
+    .mockRejectedValueOnce('connection_failed');
+  vi.mocked(tauriCommands.databaseQueryStatus).mockResolvedValue(status);
+  await executeQuery('token', binding);
+  expect(useDatabaseQueries.getState().tabs.t).toMatchObject({ catalogRevision: 1, error });
+  expect(tauriCommands.databaseQueryCancel).not.toHaveBeenCalled();
+  updateQuery('t', (tab) => ({ ...tab, sql: 'SELECT 2' }));
+  expect(useDatabaseQueries.getState().tabs.t.error).toEqual({ ...error, source: null });
 });

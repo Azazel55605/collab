@@ -154,6 +154,7 @@ async fn disposable_mariadb_verified_queries_metadata_and_atomic_edits() {
     assert!(indexes.items.iter().any(|item| item.name == "PRIMARY"));
     let completion = live
         .metadata(&MetadataRequest::Completion {
+            catalog: true,
             after: "0:0".into(),
         })
         .await
@@ -181,7 +182,18 @@ async fn disposable_mariadb_verified_queries_metadata_and_atomic_edits() {
     let id = start(live.clone(), binding(), "SELECT 1; SELECT 2".into(), None).unwrap();
     let events = drain(&live, &id).await;
     assert!(
-        matches!(events.last(), Some(ResultEvent::Failed {error}) if error.code == E::QueryFailed && !error.outcome_unknown)
+        matches!(events.last(), Some(ResultEvent::Failed {error}) if error.code == E::SqlSyntax && !error.outcome_unknown)
+    );
+    let id = start(
+        live.clone(),
+        binding(),
+        "SELECT absent_column FROM items".into(),
+        None,
+    )
+    .unwrap();
+    let events = drain(&live, &id).await;
+    assert!(
+        matches!(events.last(), Some(ResultEvent::Failed {error}) if error.code == E::UnknownColumn && error.server_code == Some(1054) && !error.outcome_unknown)
     );
     let id = transaction(live.clone(), binding(), TransactionAction::Begin).unwrap();
     drain(&live, &id).await;

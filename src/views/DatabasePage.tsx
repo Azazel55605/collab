@@ -626,7 +626,8 @@ function Workspace({
           )}
           {workspace && tab && !metadata ? (
             <QueryPanel
-              key={`${tab.tab_id}:${schemaRevision}`}
+              key={tab.tab_id}
+              schemaRevision={schemaRevision}
               token={workspace.token}
               binding={tab}
               engine={engine}

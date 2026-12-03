@@ -212,6 +212,8 @@ Implementation, fixtures and outstanding native acceptance:
 - [x] Implement bounded multi-result streaming, virtualized results, value inspector,
       table browsing/filtering, explicit truncation and export.
 - [x] Add schema-aware completion, saved `.sql` scripts and bounded local history.
+- [x] Load visible table, view and column suggestions in query tabs and report
+      classified engine diagnostics with source locations when available.
 
 Exit: large results remain responsive within budgets; cancellation and connection
 loss do not leave an apparently idle session executing work unnoticed.

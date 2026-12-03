@@ -381,7 +381,7 @@ pub async fn save(
                 || (!p.allow_untrusted_certificate && config.allow_untrusted_certificate)
         })
     {
-        return Err(E::AuthenticationFailed);
+        return Err(E::PasswordRequired);
     }
     let old_credential = old.as_ref().and_then(|p| p.credential_id.clone());
     config.credential_id = if config.remember_password {
@@ -394,7 +394,7 @@ pub async fn save(
         None
     };
     if config.remember_password && config.credential_id.is_none() {
-        return Err(E::AuthenticationFailed);
+        return Err(E::PasswordRequired);
     }
     config.retired_credentials = old
         .as_ref()
@@ -424,14 +424,14 @@ pub async fn save(
                         .map(Zeroizing::new)
                         .map(|_| ())
                 } else {
-                    Err(E::AuthenticationFailed)
+                    Err(E::PasswordRequired)
                 }
             } else {
                 Ok(())
             }
         })
         .await
-        .map_err(|_| E::AuthenticationFailed)??;
+        .map_err(|_| E::CredentialStoreUnavailable)??;
     }
     let result = {
         let mut r = registry().lock().await;
@@ -548,7 +548,7 @@ pub async fn remove(root: &Path, token: &str, id: &str) -> Result<(), E> {
             Ok::<_, E>(())
         })
         .await
-        .map_err(|_| E::AuthenticationFailed)??;
+        .map_err(|_| E::CredentialCleanupFailed)??;
     }
     let mut r = registry().lock().await;
     check(&r, token)?;
@@ -602,15 +602,12 @@ pub async fn connect(
         Some(password) if password.len() <= 4096 => Zeroizing::new(password),
         Some(_) => return Err(E::LimitReached),
         None if config.remember_password => {
-            let id = config
-                .credential_id
-                .clone()
-                .ok_or(E::AuthenticationFailed)?;
+            let id = config.credential_id.clone().ok_or(E::PasswordRequired)?;
             tokio::task::spawn_blocking(move || credentials::read(&owner, &id).map(Zeroizing::new))
                 .await
-                .map_err(|_| E::AuthenticationFailed)??
+                .map_err(|_| E::CredentialStoreUnavailable)??
         }
-        None => return Err(E::AuthenticationFailed),
+        None => return Err(E::PasswordRequired),
     };
     let permit = slots().try_acquire_owned().map_err(|_| E::LimitReached)?;
     let live = Network::connect(&config, &config.database, &secret, cancel, permit).await?;
@@ -841,13 +838,35 @@ pub async fn metadata_in_catalog(
         if binding.connection_id != connection_id {
             return Err(E::WrongBinding);
         }
-        if let Some((file, operation)) = sqlite_operation(token, binding).await? {
-            return tokio::task::spawn_blocking(move || {
+        let sqlite = {
+            let r = registry().lock().await;
+            check(&r, token)?;
+            r.sqlite_tab(binding)?.cloned()
+        };
+        if let Some(file) = sqlite {
+            // A background catalog read uses the connection mutex in inspect().
+            // It must not reserve maintenance and reject a user's simultaneous Run.
+            let operation = if matches!(
+                request,
+                driver::MetadataRequest::Completion { catalog: true, .. }
+            ) {
+                if file.busy() || file.query.status().phase != "idle" {
+                    return Err(E::Busy);
+                }
+                None
+            } else {
+                Some(file.reserve()?)
+            };
+            let page = tokio::task::spawn_blocking(move || {
                 let _operation = operation;
                 file.metadata(request)
             })
             .await
-            .map_err(|_| E::ConnectionFailed)?;
+            .map_err(|_| E::ConnectionFailed)??;
+            let r = registry().lock().await;
+            check(&r, token)?;
+            r.sqlite_tab(binding)?.ok_or(E::WrongBinding)?;
+            return Ok(page);
         }
     }
     let (live, tab_context) = {

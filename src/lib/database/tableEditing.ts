@@ -3,18 +3,19 @@ import type {
   DatabaseBrowseRequest,
   DatabaseEditFailure,
 } from '../../types/database';
+import { databaseErrorCode } from '../databaseErrors';
 import { tauriCommands } from '../tauri';
 
 import { type EditDraft, updateQuery, useDatabaseQueries } from './queryStore';
 
 export function editFailure(error: unknown): DatabaseEditFailure {
-  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
-    return error as DatabaseEditFailure;
-  }
+  const detail = typeof error === 'object' && error ? error : {};
+  const numeric = (value: unknown) =>
+    typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
   return {
-    code: typeof error === 'string' ? error : 'connection_failed',
-    change_index: null,
-    server_code: null,
+    code: databaseErrorCode(error),
+    change_index: 'change_index' in detail ? numeric(detail.change_index) : null,
+    server_code: 'server_code' in detail ? numeric(detail.server_code) : null,
   };
 }
 
