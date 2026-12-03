@@ -34,6 +34,7 @@ import {
   Upload,
 } from 'lucide-react';
 
+import { CalendarLectureProvider, LectureMenuItems } from '../components/calendar/CalendarLecture';
 import {
   CalendarAttachmentEditor,
   CalendarAttendeeEditor,
@@ -321,6 +322,7 @@ function ItemContextMenu({
         <ContextMenuItem onSelect={() => onEdit(item)}>
           <Pencil /> Edit
         </ContextMenuItem>
+        {item.kind === 'event' && <LectureMenuItems item={item} date={itemDate(item)} />}
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={() => onDelete(item)}>
           <Trash2 /> Delete
@@ -330,7 +332,16 @@ function ItemContextMenu({
   );
 }
 
-export default function CalendarPage({ sidebarOpen }: { sidebarOpen?: boolean } = {}) {
+export default function CalendarPage(props: { sidebarOpen?: boolean } = {}) {
+  const profileId = useCollabStore((state) => state.myUserId);
+  return (
+    <CalendarLectureProvider profileId={profileId}>
+      <CalendarWorkspace {...props} />
+    </CalendarLectureProvider>
+  );
+}
+
+function CalendarWorkspace({ sidebarOpen }: { sidebarOpen?: boolean }) {
   const profileId = useCollabStore((state) => state.myUserId);
   const weekStart = useUiStore((state) => state.weekStart);
   const timeFormat = useUiStore((state) => state.timeFormat);
