@@ -96,6 +96,7 @@ export interface PendingSheetJump {
 
 interface EditorState {
   sessionVaultPath: string | null;
+  recentlyClosed: string[];
   openTabs: OpenTab[];
   activeTabPath: string | null;
   documentFocusRequest: number;
@@ -111,7 +112,7 @@ interface EditorState {
   resetSession: (vaultPath?: string | null) => void;
   openTab: (relativePath: string, title: string, type?: OpenTab['type']) => void;
   closeTab: (relativePath: string) => void;
-  closeTabs: (relativePaths: string[]) => Promise<boolean>;
+  closeTabs: (relativePaths: string[], remember?: boolean) => Promise<boolean>;
   removeViewStates: (relativePath: string) => void;
   setActiveTab: (relativePath: string) => void;
   markDirty: (relativePath: string) => void;
@@ -203,6 +204,7 @@ export const useEditorStore = create<EditorState>()(
   persist(
     (set, get) => ({
       sessionVaultPath: null,
+      recentlyClosed: [],
       openTabs: [],
       activeTabPath: null,
       documentFocusRequest: 0,
@@ -215,12 +217,18 @@ export const useEditorStore = create<EditorState>()(
       inkViewStates: {},
       deckViewStates: {},
 
-      setSessionVaultPath: (sessionVaultPath) => set({ sessionVaultPath }),
+      setSessionVaultPath: (sessionVaultPath) =>
+        set((state) =>
+          state.sessionVaultPath === sessionVaultPath
+            ? state
+            : { sessionVaultPath, recentlyClosed: [] },
+        ),
 
       resetSession: (vaultPath = null) => {
         documentSessionRetention.clear();
         set({
           sessionVaultPath: vaultPath,
+          recentlyClosed: [],
           openTabs: [],
           activeTabPath: null,
           forceReloadPath: null,
@@ -254,6 +262,7 @@ export const useEditorStore = create<EditorState>()(
               ? openTabs
               : [...openTabs, { relativePath, title, isDirty: false, savedHash: null, type }],
             activeTabPath: relativePath,
+            recentlyClosed: get().recentlyClosed.filter((path) => path !== relativePath),
             documentFocusRequest: documentFocusRequest + 1,
             noteViewStates: touch(get().noteViewStates),
             sheetViewStates: touch(get().sheetViewStates),
@@ -266,14 +275,28 @@ export const useEditorStore = create<EditorState>()(
       closeTab: (relativePath) => {
         void get().closeTabs([relativePath]);
       },
-      closeTabs: (relativePaths) =>
+      closeTabs: (relativePaths, remember = true) =>
         runDocumentNavigation(() => {
           const paths = new Set(relativePaths);
           const state = get();
           const openTabs = state.openTabs.filter((tab) => !paths.has(tab.relativePath));
           if (openTabs.length === state.openTabs.length) return;
+          const closed = state.openTabs
+            .filter(
+              (tab) =>
+                paths.has(tab.relativePath) && tab.type !== 'settings' && tab.type !== 'graph',
+            )
+            .reverse()
+            .map((tab) => tab.relativePath);
+          if (state.activeTabPath && closed.includes(state.activeTabPath)) {
+            closed.splice(closed.indexOf(state.activeTabPath), 1);
+            closed.unshift(state.activeTabPath);
+          }
           set({
             openTabs,
+            recentlyClosed: remember
+              ? [...new Set([...closed, ...state.recentlyClosed])].slice(0, 32)
+              : state.recentlyClosed,
             activeTabPath:
               state.activeTabPath && paths.has(state.activeTabPath)
                 ? (openTabs[openTabs.length - 1]?.relativePath ?? null)
@@ -293,6 +316,9 @@ export const useEditorStore = create<EditorState>()(
             ),
           );
         set((state) => ({
+          recentlyClosed: state.recentlyClosed.filter(
+            (path) => path !== relativePath && !path.startsWith(`${relativePath}/`),
+          ),
           noteViewStates: remove(state.noteViewStates),
           sheetViewStates: remove(state.sheetViewStates),
           inkViewStates: remove(state.inkViewStates),
@@ -357,6 +383,11 @@ export const useEditorStore = create<EditorState>()(
         documentSessionRetention.clear();
         const renamedType = getVaultDocumentTabType(newPath);
         set((state) => ({
+          recentlyClosed: state.recentlyClosed.map((path) =>
+            path === oldPath || path.startsWith(`${oldPath}/`)
+              ? newPath + path.slice(oldPath.length)
+              : path,
+          ),
           openTabs: state.openTabs.map((t) =>
             t.relativePath === oldPath
               ? {

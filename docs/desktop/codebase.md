@@ -166,6 +166,9 @@ shell’s directional workspace entrance. The main pane starts its entrance when
 the deferred view resolves.
 
 Opening or activating a document tab transfers keyboard focus to its pane.
+The editor keeps a vault-scoped stack of 32 recently closed paths in memory.
+Ctrl/Cmd+Shift+T reopens the latest file still present in the vault and restores
+its regular editor, PDF or media view state.
 The shell hands focus to a document's keyboard target, such as the sheet grid or
 PDF viewport, when it mounts and the pane still owns focus.
 

@@ -298,6 +298,7 @@ export default function FileTree() {
             tab.relativePath.startsWith(`${oldRelativePath}/`),
         )
         .map((tab) => tab.relativePath),
+    false,
     [],
   );
 
