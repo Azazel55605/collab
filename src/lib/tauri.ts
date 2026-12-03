@@ -942,8 +942,12 @@ export const tauriCommands = {
       expectedHash: expectedHash ?? null,
       baseContent: baseContent ?? null,
     }),
-  createNote: (vaultPath: string, relativePath: string) =>
-    invoke<NoteFile>('create_note', { vaultPath, relativePath }),
+  createNote: (vaultPath: string, relativePath: string, initialContent?: string) =>
+    invoke<NoteFile>('create_note', {
+      vaultPath,
+      relativePath,
+      ...(initialContent !== undefined && { initialContent }),
+    }),
   moveNoteToTrash: (
     vaultPath: string,
     relativePath: string,

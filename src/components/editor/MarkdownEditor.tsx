@@ -766,7 +766,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     // is always correct, so CodeMirror's posAtCoords() maps clicks accurately.
     return (
       <>
-        <MarkdownEditorContextMenu containerRef={containerRef} viewRef={viewRef} />
+        <MarkdownEditorContextMenu
+          containerRef={containerRef}
+          viewRef={viewRef}
+          relativePath={relativePath}
+        />
         <MarkdownLinkPreviews preview={linkPreviews.preview} />
         <MathSolverActionPopover
           action={mathSolverAction}
