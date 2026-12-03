@@ -12,7 +12,11 @@ import { MarkdownEditor, type MarkdownEditorHandle } from '../components/editor/
 import { ReadOnlyBanner } from '../components/layout/ReadOnlyBanner';
 import { useCollabIdentity } from '../lib/collabIdentity';
 import { saveConflictedCopy } from '../lib/conflictedCopy';
-import { useDocumentPaneIsActive, useDocumentViewKey } from '../lib/documentPaneContext';
+import {
+  documentVaultIdentity,
+  useDocumentPaneIsActive,
+  useDocumentViewKey,
+} from '../lib/documentPaneContext';
 import { DOCUMENT_SNAPSHOT_INTERVAL_MS } from '../lib/documentSession';
 import {
   compareDocumentVersions,
@@ -25,6 +29,7 @@ import { addTagToContent, ensureTagsLine, setTagsInContent } from '../lib/frontm
 import { useLivePeers } from '../lib/liveAwareness';
 import { type LiveDocumentSession, openLiveNoteSession } from '../lib/liveDocumentSession';
 import { requestNotePdfExport } from '../lib/notePdfExport';
+import { usePrintImageRepair } from '../lib/printImageReferences';
 import { findSearchJumpRange } from '../lib/searchNavigation';
 import { mergeText } from '../lib/textMerge';
 import { useLiveDocumentStatus } from '../lib/useLiveDocumentStatus';
@@ -414,6 +419,42 @@ export default function NoteView({ relativePath }: { relativePath: string }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [content, pendingSearchJump, relativePath, setPendingSearchJump]);
+
+  const printRepair = usePrintImageRepair((state) => state.request);
+  useEffect(() => {
+    if (
+      !printRepair ||
+      printRepair.path !== relativePath ||
+      content === null ||
+      printRepair.scope !== documentVaultIdentity(vault)
+    )
+      return;
+    const frame = requestAnimationFrame(() => {
+      if (!isActivePane() || usePrintImageRepair.getState().request !== printRepair) return;
+      const editor = editorRef.current;
+      if (!editor) return;
+      usePrintImageRepair.setState({ request: null });
+      const { ref, replacement } = printRepair;
+      if (editor.getContent?.() !== printRepair.content) {
+        toast.info('The note changed. Open print preview again to locate this image.');
+        return;
+      }
+      if (replacement !== undefined) {
+        if (readOnly) {
+          toast.error('This note is read-only.');
+          return;
+        }
+        const escapedOpen = printRepair.content.slice(ref.from - 2, ref.from) === '\\(';
+        editor.replaceRange(
+          escapedOpen ? ref.from - 2 : ref.from,
+          ref.to,
+          escapedOpen ? '(' + replacement : replacement,
+        );
+        requestNotePdfExport(relativePath, editor.getContent?.());
+      } else editor.revealRange(ref.from, ref.to);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [printRepair, relativePath, content, vault, readOnly, isActivePane]);
 
   const pulseRefresh = () => {
     setRefreshPulse(true);
