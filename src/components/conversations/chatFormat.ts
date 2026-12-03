@@ -40,7 +40,7 @@ export function prefixLines(edit: Edit, prefix: (index: number) => string) {
  */
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false });
 markdown.disable(['image', 'table', 'heading', 'lheading', 'hr']);
-markdown.validateLink = (url) => /^https?:\/\//i.test(url.trim());
+markdown.validateLink = (url) => /^(?:https?:\/\/|#collab-document\?)/i.test(url.trim());
 const ALLOWED_TAGS = [
   'p',
   'br',
@@ -60,7 +60,7 @@ export function renderChatMarkdown(content: string) {
   return DOMPurify.sanitize(markdown.render(content), {
     ALLOWED_TAGS,
     ALLOWED_ATTR: ['href', 'start'],
-    ALLOWED_URI_REGEXP: /^https?:\/\//i,
+    ALLOWED_URI_REGEXP: /^(?:https?:\/\/|#collab-document\?)/i,
   });
 }
 

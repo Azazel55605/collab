@@ -350,6 +350,13 @@ export function handleEditorDocumentLinkMouseDown(
   const wikiEl = target?.closest('.cm-lp-wikilink') as HTMLElement | null;
   const linkEl = target?.closest('.cm-lp-link') as HTMLElement | null;
   if (!wikiEl && !linkEl) return false;
+  const href = linkEl?.dataset.url;
+  if (href?.startsWith('#collab-document?')) {
+    event.preventDefault();
+    event.stopPropagation();
+    void import('../../lib/documentSpots').then(({ openSpotLink }) => openSpotLink(href));
+    return true;
+  }
 
   const fileTree = useVaultStore.getState().fileTree;
   const linkTarget = wikiEl?.dataset.path

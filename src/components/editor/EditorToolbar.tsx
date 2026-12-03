@@ -29,13 +29,16 @@ import {
   Table,
   Tags,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import type { DocumentStatus } from '../../lib/documentSessionController';
+import { copySpot } from '../../lib/documentSpots';
 import {
   EDITOR_TOOLBAR_ACTION_EVENT,
   type EditorToolbarAction,
 } from '../../lib/editorToolbarActions';
 import { formatMarkdownImageDestination } from '../../lib/noteAssets';
+import { noteHeadings } from '../../lib/noteHeadings';
 import type { NotePageSettings } from '../../lib/notePageLayout';
 import { requestNotePdfExport } from '../../lib/notePdfExport';
 import { useNotePageStore } from '../../store/notePageStore';
@@ -605,6 +608,25 @@ export function EditorToolbar({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <DocumentTopBarIconButton
+              aria-label="Copy link to current heading"
+              onClick={() => {
+                const editor = ed();
+                const cursor = editor?.getViewState()?.selectionHead ?? 0;
+                const heading = noteHeadings(editor?.getContent?.() ?? '')
+                  .reverse()
+                  .find((h) => h.from <= cursor);
+                if (heading)
+                  void copySpot(
+                    relativePath,
+                    { kind: 'heading', value: heading.text, occurrence: heading.occurrence },
+                    heading.text,
+                  );
+                else toast.info('Place the cursor below a heading to copy its link.');
+              }}
+            >
+              <Link2 />
+            </DocumentTopBarIconButton>
             <DocumentTopBarButton onClick={print} title="Print preview and PDF export">
               <Printer /> Print / PDF
             </DocumentTopBarButton>

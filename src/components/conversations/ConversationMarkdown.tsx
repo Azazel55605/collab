@@ -20,7 +20,10 @@ export const ConversationMarkdown = memo(function ConversationMarkdown({
         if (!anchor) return;
         // Never navigate the app webview; hand links to the system browser.
         event.preventDefault();
-        openNonVaultMarkdownPreviewLink(anchor.href);
+        const href = anchor.getAttribute('href')!;
+        if (href.startsWith('#collab-document?'))
+          void import('../../lib/documentSpots').then(({ openSpotLink }) => openSpotLink(href));
+        else openNonVaultMarkdownPreviewLink(anchor.href);
       }}
     />
   );

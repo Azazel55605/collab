@@ -21,9 +21,11 @@ import {
   type RemoteCandidate,
   useDocumentSessionController,
 } from '../lib/documentSessionController';
+import { useDocumentSpot } from '../lib/documentSpots';
 import { addTagToContent, ensureTagsLine, setTagsInContent } from '../lib/frontmatter';
 import { useLivePeers } from '../lib/liveAwareness';
 import { type LiveDocumentSession, openLiveNoteSession } from '../lib/liveDocumentSession';
+import { noteHeadings } from '../lib/noteHeadings';
 import { requestNotePdfExport } from '../lib/notePdfExport';
 import { findSearchJumpRange } from '../lib/searchNavigation';
 import { mergeText } from '../lib/textMerge';
@@ -415,6 +417,15 @@ export default function NoteView({ relativePath }: { relativePath: string }) {
     return () => window.cancelAnimationFrame(frame);
   }, [content, pendingSearchJump, relativePath, setPendingSearchJump]);
 
+  useDocumentSpot(relativePath, content !== null, (spot) => {
+    if (spot.kind !== 'heading') return;
+    const editor = editorRef.current;
+    const heading = noteHeadings(editor?.getContent?.() ?? content ?? '').find(
+      (h) => h.text === spot.value && h.occurrence === spot.occurrence,
+    );
+    if (heading) editor?.revealRange(heading.from, heading.to);
+    else toast.info('The linked heading has changed or was removed.');
+  });
   const pulseRefresh = () => {
     setRefreshPulse(true);
     if (refreshPulseTimerRef.current !== null) window.clearTimeout(refreshPulseTimerRef.current);
