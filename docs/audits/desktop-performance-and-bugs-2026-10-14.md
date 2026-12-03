@@ -33,6 +33,7 @@ requirements. `[ ] Partial` and `[ ] Open` retain unfinished scope. The original
 - [x] **B01:** Save-before-navigation/tab/page/vault and grid transitions, including
       responsive pane removal, plus a native close/tray/system-quit save handshake.
       Every mounted pane participates. Live document controllers also await their available native CRDT checkpoint.
+      A middle-button tab close consumes the press and release so the Linux primary selection cannot enter the editor.
       Forced process death and durable draft recovery remain separate follow-up work; native quit and broader canvas acceptance stay open below.
 - [x] **B02:** Unicode-safe search excerpts.
 - [x] **B03:** Stale search responses rejected.

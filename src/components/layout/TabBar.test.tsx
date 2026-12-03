@@ -24,19 +24,46 @@ describe('TabBar middle click', () => {
     });
   });
 
-  it('closes a tab on middle click', () => {
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('closes tab %s on release without pasting into %s', (closing, remaining) => {
     render(
       <DragProvider>
         <TabBar />
+        <textarea aria-label="Document" defaultValue="lecture notes" />
       </DragProvider>,
     );
 
-    fireEvent.mouseDown(screen.getByText('a'), { button: 1 });
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox');
+    editor.focus();
+    const tab = screen.getByText(closing);
+    expect(fireEvent.mouseDown(tab, { button: 1 })).toBe(false);
+    expect(tab.isConnected).toBe(true);
+    // Model the Linux default action only when the release was not cancelled.
+    if (fireEvent.mouseUp(tab, { button: 1 })) editor.value += 'PRIMARY';
+    expect(editor.value).toBe('lecture notes');
+    expect(document.activeElement).toBe(editor);
 
     expect(useEditorStore.getState().openTabs.map((tab) => tab.relativePath)).toEqual([
-      'Notes/b.md',
+      `Notes/${remaining}.md`,
     ]);
-    expect(useEditorStore.getState().activeTabPath).toBe('Notes/b.md');
+    expect(useEditorStore.getState().activeTabPath).toBe(`Notes/${remaining}.md`);
+  });
+
+  it('cancels a tab gesture released over the editor and permits the next editor paste', () => {
+    render(
+      <DragProvider>
+        <TabBar />
+        <textarea aria-label="Document" />
+      </DragProvider>,
+    );
+    const editor = screen.getByRole('textbox');
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Close a' }), { button: 1 });
+    expect(fireEvent.mouseUp(editor, { button: 1 })).toBe(false);
+    expect(useEditorStore.getState().openTabs).toHaveLength(2);
+    expect(fireEvent.mouseDown(editor, { button: 1 })).toBe(true);
+    expect(fireEvent.mouseUp(editor, { button: 1 })).toBe(true);
   });
 
   it('starts a pointer-driven drag after crossing the movement threshold', () => {
