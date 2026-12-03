@@ -1282,6 +1282,7 @@ fn create_note_at_path(
     full_path: &Path,
     relative_path: &str,
     key_opt: Option<[u8; 32]>,
+    content: Option<String>,
 ) -> Result<NoteFile, String> {
     if collab_documents::sqlite_file::matches_path(relative_path) {
         return Err("SQLite snapshots are binary assets.".into());
@@ -1296,7 +1297,12 @@ fn create_note_at_path(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
 
-    let initial_content = if relative_path.to_ascii_lowercase().ends_with(".sql")
+    let initial_content = if let Some(content) = content {
+        if !relative_path.to_ascii_lowercase().ends_with(".md") {
+            return Err("Initial note text requires a Markdown file.".into());
+        }
+        content
+    } else if relative_path.to_ascii_lowercase().ends_with(".sql")
         || collab_documents::source_text::classify_source_path(relative_path).is_some()
     {
         String::new()
@@ -2324,8 +2330,8 @@ mod tests {
         let vault = TempVault::new().expect("temp vault should exist");
         let target = vault.resolve("Notes/Test.md");
 
-        let created =
-            create_note_at_path(&target, "Notes/Test.md", None).expect("note should be created");
+        let created = create_note_at_path(&target, "Notes/Test.md", None, None)
+            .expect("note should be created");
         assert_eq!(created.relative_path, "Notes/Test.md");
         assert_eq!(created.extension, "md");
 
@@ -2557,7 +2563,7 @@ mod tests {
     fn sql_scripts_have_no_markdown_preamble_and_preserve_literal_content() {
         let root = tempfile::tempdir().unwrap();
         let target = root.path().join("test.sql");
-        create_note_at_path(&target, "test.sql", None).unwrap();
+        create_note_at_path(&target, "test.sql", None, None).unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "");
         let sql = "-- SQL script\nSELECT N'[[not a note]]', N'---';\n";
         std::fs::write(&target, sql).unwrap();
@@ -2566,14 +2572,35 @@ mod tests {
         assert!(super::is_allowed_extension("sql"));
     }
     #[test]
+    fn create_markdown_with_initial_text() {
+        let vault = TempVault::new().unwrap();
+        let target = vault.resolve("Notes/Extract.md");
+        create_note_at_path(
+            &target,
+            "Notes/Extract.md",
+            None,
+            Some("**selected**\n".into()),
+        )
+        .unwrap();
+        assert_eq!(
+            vault.read_text("Notes/Extract.md").unwrap(),
+            "**selected**\n"
+        );
+    }
+
+    #[test]
     fn create_note_never_truncates_an_existing_document() {
         let vault = TempVault::new().unwrap();
         vault
             .write_text("Notes/Test.md", "keep my content")
             .unwrap();
-        assert!(
-            create_note_at_path(&vault.resolve("Notes/Test.md"), "Notes/Test.md", None).is_err()
-        );
+        assert!(create_note_at_path(
+            &vault.resolve("Notes/Test.md"),
+            "Notes/Test.md",
+            None,
+            Some("replacement".into())
+        )
+        .is_err());
         assert_eq!(vault.read_text("Notes/Test.md").unwrap(), "keep my content");
     }
 
@@ -2708,7 +2735,8 @@ mod tests {
     fn sheet_writes_are_validated_against_the_shared_document_rules() {
         let vault = TempVault::new().expect("temp vault should exist");
         let target = vault.resolve("Books/Budget.sheet");
-        create_note_at_path(&target, "Books/Budget.sheet", None).expect("sheet should be created");
+        create_note_at_path(&target, "Books/Budget.sheet", None, None)
+            .expect("sheet should be created");
         let created = read_note_from_path(&target, "Books/Budget.sheet", None)
             .expect("created sheet should be readable");
 
@@ -2762,7 +2790,7 @@ mod tests {
         let salt = [9u8; 32];
         let key = crypto::derive_key("note-roundtrip-password", &salt).expect("key should derive");
 
-        create_note_at_path(&target, "Secret/Test.md", Some(key))
+        create_note_at_path(&target, "Secret/Test.md", Some(key), None)
             .expect("encrypted note should be created");
         let raw = vault
             .read_bytes("Secret/Test.md")
@@ -3068,12 +3096,13 @@ pub fn write_note(
 pub fn create_note(
     vault_path: String,
     relative_path: String,
+    initial_content: Option<String>,
     state: State<AppState>,
 ) -> Result<NoteFile, String> {
     let _mutation = crate::local_mutation::lock_path(Path::new(&vault_path))?;
     let full_path = resolve_vault_path(&vault_path, &relative_path)?;
     let key_opt: Option<[u8; 32]> = *state.encryption_key.read();
-    create_note_at_path(&full_path, &relative_path, key_opt)
+    create_note_at_path(&full_path, &relative_path, key_opt, initial_content)
 }
 
 #[tauri::command]

@@ -43,6 +43,13 @@ work from being mistaken for an active roadmap item.
 - [x] Verify that repeated reads leave a disposable GNOME login keyring locked and that a new daemon and client recover the rotated credential after login.
 - [ ] Verify the packaged desktop app across a Hyprland logout, reboot and screen lock with a remembered hosted account and pending offline edits. Check that unlock resumes sync and explicit logout clears the saved session.
 
+### Desktop workspace workflow acceptance
+
+- [x] Combined the seven review branches and tested SQL table copying, reopening a closed document, linked-note extraction, missing image references, document locations, chat message lookup, and repeated starts of the same lecture.
+- [ ] In a packaged desktop build, copy a query result into lecture notes, extract a paragraph, then close and reopen the handout at its saved page. Repair a moved image in print preview and check the exported PDF.
+- [ ] With two hosted accounts, follow a document location and a Kanban card’s source message from each account. Verify what each reader sees before and after their access changes.
+- [ ] Start two occurrences of the same calendar series with a template, handout, and SQL script. Reopen each occurrence and check its note and attachments after an app restart.
+
 ### Desktop Performance And Correctness Audit
 
 - [x] Close desktop file tabs on middle-button release and consume the gesture through release over another pane.
