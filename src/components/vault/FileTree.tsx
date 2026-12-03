@@ -298,7 +298,6 @@ export default function FileTree() {
             tab.relativePath.startsWith(`${oldRelativePath}/`),
         )
         .map((tab) => tab.relativePath),
-    false,
     [],
   );
 
@@ -715,6 +714,7 @@ export default function FileTree() {
             (file.isFolder && tab.relativePath.startsWith(`${file.relativePath}/`)),
         )
         .map((tab) => tab.relativePath),
+      false,
     );
     state.removeViewStates(file.relativePath);
     const scope = documentVaultIdentity(vault);
