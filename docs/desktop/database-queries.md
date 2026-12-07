@@ -76,6 +76,10 @@ and completed transactions refresh the catalog when the tab is idle. Use
 **Refresh SQL suggestions** after another session changes the database or
 permissions. A catalog failure leaves keyword completion and SQL editing available.
 
+**Copy Markdown table** puts the current result set's headers and loaded rows on
+the clipboard. Paste it into a note to keep the result with your SQL. Multiline
+cells keep their line breaks and truncation markers remain visible.
+
 **Export loaded CSV** and **Export typed JSON** export only the current retained
 result set. They never rerun SQL. Truncation markers remain visible; JSON retains
 the typed NULL/empty/precision distinctions. CSV quotes fields and protects text

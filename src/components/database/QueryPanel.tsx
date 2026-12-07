@@ -12,7 +12,7 @@ import {
   useDatabaseQueries,
 } from '../../lib/database/queryStore';
 import { openTableEdit } from '../../lib/database/tableEditing';
-import { exportResults } from '../../lib/database/values';
+import { exportResults, markdownResultTable } from '../../lib/database/values';
 import {
   databaseError,
   databaseQueryError,
@@ -477,6 +477,19 @@ export default function QueryPanel({
                     }
                   >
                     Export typed JSON
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={running || working}
+                    onClick={() =>
+                      void job(async () => {
+                        await navigator.clipboard.writeText(markdownResultTable(result));
+                        toast.success('Copied loaded results as a Markdown table.');
+                      })
+                    }
+                  >
+                    Copy Markdown table
                   </Button>
                 </>
               )}
