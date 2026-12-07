@@ -15,7 +15,7 @@ export function PaginatedNotePreview({
   content: string;
   relativePath: string;
   settings: NotePageSettings;
-  onReady?: (pages: number) => void;
+  onReady?: (pages: number, unavailable: string[]) => void;
 }) {
   const sourceRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -41,7 +41,15 @@ export function PaginatedNotePreview({
           const pages = paginateNote(sourceRef.current, pagesRef.current, settings);
           const images = Array.from(pagesRef.current.querySelectorAll('img'));
           void Promise.all(images.map(waitForNoteImage)).then(() => {
-            if (!cancelled) onReady?.(pages);
+            if (cancelled || !onReady) return;
+            const unavailable = new Set<string>();
+            for (const image of images)
+              if (
+                image.dataset.assetValue &&
+                (image.dataset.previewError || image.naturalWidth === 0)
+              )
+                unavailable.add(image.dataset.assetValue);
+            onReady(pages, [...unavailable]);
           });
         } catch (error) {
           pagesRef.current.replaceChildren();

@@ -535,6 +535,7 @@ function PreviewInner({
         .readAssetDataUrl(target.value)
         .then((dataUrl) => {
           if (!image.isConnected || imageJobs.current.get(image)?.promise !== imagePromise) return;
+          delete image.dataset.previewError;
           image.src = dataUrl;
           const logicSource = extractLogicDiagramExportSource(dataUrl);
           if (logicSource) image.dataset.logicSourcePath = logicSource;

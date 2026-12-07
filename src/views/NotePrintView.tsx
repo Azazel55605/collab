@@ -6,11 +6,20 @@ import { Printer, X } from 'lucide-react';
 import { NotePageControls } from '../components/editor/NotePageControls';
 import { PaginatedNotePreview } from '../components/editor/PaginatedNotePreview';
 import { Button } from '../components/ui/button';
+import { PickerDialog } from '../components/ui/picker-dialog';
+import { isLikelyImagePath, resolveNoteAssetTarget } from '../lib/noteAssets';
 import { notePageGeometry } from '../lib/notePageLayout';
+import {
+  type ImageReference,
+  noteImageReferences,
+  openPrintImageReference,
+} from '../lib/printImageReferences';
 import { createVaultClient } from '../lib/vaultClient';
+import { flattenVaultFiles } from '../lib/vaultLinks';
 import { getVaultDocumentTitle } from '../lib/vaultLinks';
 import { useNotePageStore } from '../store/notePageStore';
 import { useVaultStore } from '../store/vaultStore';
+import { vaultCan } from '../types/vault';
 
 interface NotePrintViewProps {
   contentSnapshot?: string;
@@ -40,6 +49,29 @@ export default function NotePrintView({
   const [error, setError] = useState<string | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const [pageCount, setPageCount] = useState(0);
+  const [missing, setMissing] = useState<string[]>([]);
+  const [locating, setLocating] = useState<ImageReference | null>(null);
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const tree = useVaultStore((state) => state.fileTree);
+  const references = useMemo(() => {
+    if (!missing.length || content === null) return [];
+    return noteImageReferences(content).map((ref) => ({
+      ref,
+      path: resolveNoteAssetTarget(ref.raw, relativePath, tree)?.value,
+    }));
+  }, [missing, content, relativePath, tree]);
+  const options = useMemo(
+    () =>
+      locating
+        ? flattenVaultFiles(tree).filter(
+            (file) =>
+              isLikelyImagePath(file.name) &&
+              file.relativePath.toLowerCase().includes(query.toLowerCase()),
+          )
+        : [],
+    [locating, query, tree],
+  );
   const settings = useNotePageStore((state) => state.settings);
   const geometry = notePageGeometry(settings);
   const title = useMemo(() => getVaultDocumentTitle(relativePath), [relativePath]);
@@ -89,7 +121,8 @@ export default function NotePrintView({
     window.print();
   }, []);
 
-  const handlePreviewReady = useCallback((pages: number) => {
+  const handlePreviewReady = useCallback((pages: number, unavailable: string[] = []) => {
+    setMissing(unavailable);
     setPageCount(pages);
     setPreviewReady(true);
   }, []);
@@ -171,6 +204,75 @@ export default function NotePrintView({
           {previewReady ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : 'Preparing pages…'}
         </span>
       </div>
+      {previewReady && missing.length > 0 && (
+        <div className="note-print-layout-toolbar flex-wrap" role="alert">
+          <strong>Images unavailable for printing</strong>
+          {missing.map((path) => {
+            const match = references.find((entry) => entry.path === path)?.ref;
+            return (
+              <div key={path} className="flex items-center gap-2">
+                <span>{path}</span>
+                {match && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        openPrintImageReference(relativePath, content, match);
+                        handleClose();
+                      }}
+                    >
+                      Find in note
+                    </Button>
+                    {vaultCan(vault, 'file.write') && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setQuery('');
+                          setChosen(null);
+                          setLocating(match);
+                        }}
+                      >
+                        Locate file…
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {locating && (
+        <PickerDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setLocating(null);
+          }}
+          title="Locate replacement image"
+          query={query}
+          onQueryChange={setQuery}
+          searchPlaceholder="Search vault images…"
+          groups={[{ label: 'Images', items: options }]}
+          getKey={(file) => file.relativePath}
+          selectedKey={chosen}
+          onSelect={setChosen}
+          renderItem={(file) => file.relativePath}
+          pickLabel={() => 'Use image'}
+          onPick={(file) => {
+            const destination = file.relativePath
+              .split('/')
+              .map((part) =>
+                encodeURIComponent(part).replace(/[()]/g, (char) => (char === '(' ? '%28' : '%29')),
+              )
+              .join('/');
+            openPrintImageReference(relativePath, content, locating, destination);
+            setLocating(null);
+            handleClose();
+          }}
+        />
+      )}
       <PaginatedNotePreview
         content={content}
         relativePath={relativePath}
