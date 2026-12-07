@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { Link2 as SpotIcon } from 'lucide-react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -236,6 +237,7 @@ import type {
   DocumentSessionController,
   DocumentSessionSnapshot,
 } from '../lib/documentSessionController';
+import { copySpot, useDocumentSpot } from '../lib/documentSpots';
 import { InkHistory } from '../lib/ink/history';
 import { useLivePeers } from '../lib/liveAwareness';
 import type { DeckInteraction } from '../lib/liveAwareness';
@@ -1052,6 +1054,12 @@ export default function DeckView({ relativePath }: DeckViewProps) {
     );
   }, []);
 
+  useDocumentSpot(relativePath, !!document && supported, (spot) => {
+    if (spot.kind === 'slide') {
+      if (slideOrder.includes(spot.value)) showSlide(spot.value);
+      else toast.error('The linked slide has been removed.');
+    }
+  });
   const goTo = useCallback(
     (index: number) => {
       if (slideOrder.length === 0) return;
@@ -3180,6 +3188,20 @@ export default function DeckView({ relativePath }: DeckViewProps) {
                 </>
               ) : undefined}
             </span>
+            <DocumentTopBarIconButton
+              aria-label="Copy link to this slide"
+              disabled={!activeSlideId}
+              onClick={() =>
+                activeSlideId &&
+                void copySpot(
+                  relativePath,
+                  { kind: 'slide', value: activeSlideId },
+                  'slide ' + (activeIndex + 1),
+                )
+              }
+            >
+              <SpotIcon />
+            </DocumentTopBarIconButton>
             <DocumentTopBarIconButton
               onClick={() => {
                 endTextSession();

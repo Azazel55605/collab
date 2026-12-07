@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { Link2 as SpotIcon } from 'lucide-react';
 import {
   Download,
   ExternalLink,
@@ -23,6 +24,7 @@ import {
   getDocumentFolderPath,
 } from '../components/layout/DocumentTopBar';
 import { Button } from '../components/ui/button';
+import { copySpot, useDocumentSpot } from '../lib/documentSpots';
 import { isCaptionPath, mediaKindForPath } from '../lib/mediaFiles';
 import { registerPlaybackCheckpoint } from '../lib/mediaLifecycle';
 import { exitFloatingVideo, isFloatingVideo, useFloatingMedia } from '../lib/mediaPictureInPicture';
@@ -782,6 +784,22 @@ function Player({
   ));
   const canPlay = source !== null && !error;
   const ready = duration > 0 && !error;
+  useDocumentSpot(relativePath, ready && !!source, (spot) => {
+    if (spot.kind === 'time') seek(spot.value);
+  });
+  const timestampButton = (
+    <MediaIconButton
+      overlay={kind === 'video'}
+      aria-label="Copy link to this time"
+      disabled={!ready}
+      onClick={() => {
+        const seconds = Math.floor(element.current?.currentTime ?? position);
+        void copySpot(relativePath, { kind: 'time', value: seconds }, formatTime(seconds));
+      }}
+    >
+      <SpotIcon />
+    </MediaIconButton>
+  );
   const nativeAudio = source?.audioTracks ?? [];
   const useIsolatedAudio = isolatedAudio !== null || audioChoices.length < nativeAudio.length;
   const availableAudio = useIsolatedAudio
@@ -1293,6 +1311,7 @@ function Player({
               {alerts}
               <div className="px-1.5">{timeline}</div>
               <div className="flex flex-wrap items-center gap-0.5">
+                {timestampButton}
                 <MediaIconButton
                   overlay
                   aria-label={playButtonLabel}
@@ -1427,6 +1446,7 @@ function Player({
                     </div>
                   </div>
                   <div className="flex items-center justify-center gap-4">
+                    {timestampButton}
                     <MediaIconButton
                       aria-label="Back 10 seconds"
                       disabled={!ready}

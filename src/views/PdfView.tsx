@@ -63,6 +63,7 @@ import {
   type RemoteCandidate,
   useDocumentSessionController,
 } from '../lib/documentSessionController';
+import { copySpot, useDocumentSpot } from '../lib/documentSpots';
 import { defaultToolState } from '../lib/ink/tools';
 import type { InkToolState } from '../lib/ink/tools';
 import { mediaGeneration, registerMediaCleanup } from '../lib/mediaLifecycle';
@@ -1629,6 +1630,10 @@ export default function PdfView({ relativePath }: Props) {
     if (layoutMode !== 'single') scrollToPage(clamped);
   };
 
+  useDocumentSpot(relativePath, !!documentProxy && pageCount > 0, (spot) => {
+    if (spot.kind === 'page') goToPage(spot.value);
+  });
+
   const updatePdfState = useCallback((updater: (current: PdfSidecarState) => PdfSidecarState) => {
     setPdfState((current) => updater(current));
   }, []);
@@ -2917,6 +2922,18 @@ export default function PdfView({ relativePath }: Props) {
               {ocrLoading ? <Loader2 className="animate-spin" /> : <ScanText />}
             </DocumentTopBarIconButton>
             <DocumentMoreMenu label="More PDF actions">
+              <DropdownMenuItem
+                disabled={!pageCount}
+                onSelect={() =>
+                  void copySpot(
+                    relativePath,
+                    { kind: 'page', value: pageNumber },
+                    'p. ' + pageNumber,
+                  )
+                }
+              >
+                Copy link to this page
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={addBookmarkForCurrentPage}>
                 <BookmarkPlus /> Bookmark this page
               </DropdownMenuItem>

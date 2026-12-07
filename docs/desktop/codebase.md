@@ -700,6 +700,11 @@ Icon search uses a sliced posting-index build and bounded LRU in `lib/nerdFontIc
 { insertAround(before, after), insertLine(prefix), insertSnippet(text), insertFootnote() }
 ```
 
+Document spot links carry a vault ID, relative file path and a PDF page, media
+time, heading, slide ID or worksheet cell. Markdown and chat open them through
+the current account's vault inventory. Each viewer applies the position once
+its content is ready.
+
 **CodeMirror extensions active:**
 
 - `markdown({ base: markdownLanguage, extensions: GFM, codeLanguages: languages })`

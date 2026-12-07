@@ -585,6 +585,13 @@ function PreviewInner({
   ]);
 
   function handleClick(e: React.MouseEvent<HTMLDivElement>) {
+    const href = (e.target as Element).closest('a')?.getAttribute('href');
+    if (href?.startsWith('#collab-document?')) {
+      e.preventDefault();
+      e.stopPropagation();
+      void import('../../lib/documentSpots').then(({ openSpotLink }) => openSpotLink(href));
+      return;
+    }
     const image = (e.target as HTMLElement).closest<HTMLImageElement>(
       'img[data-asset-kind="vault"]',
     );
