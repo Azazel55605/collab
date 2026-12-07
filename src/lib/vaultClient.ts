@@ -208,7 +208,7 @@ export interface VaultClient {
     expectedVersion?: string,
     baseContent?: string,
   ): Promise<VaultWriteResult>;
-  createDocument(relativePath: string): Promise<NoteFile>;
+  createDocument(relativePath: string, initialContent?: string): Promise<NoteFile>;
   createFolder(relativePath: string): Promise<void>;
   previewRenameMove(oldPath: string, newPath: string): Promise<PathChangePreview>;
   renameMove(oldPath: string, newPath: string, updateReferences?: boolean): Promise<void>;
@@ -1390,10 +1390,16 @@ export class HostedVaultClient implements VaultClient {
     };
   }
 
-  async createDocument(relativePath: string): Promise<NoteFile> {
+  async createDocument(relativePath: string, initialContent?: string): Promise<NoteFile> {
+    if (initialContent !== undefined && !/\.md$/i.test(relativePath))
+      throw new Error('Initial note text requires a Markdown file.');
     if (sourceLanguageForPath(relativePath) !== undefined)
       return this.createSourceFile(relativePath, '');
-    return this.createTextDocument(relativePath, documentTypeForPath(relativePath), '');
+    return this.createTextDocument(
+      relativePath,
+      documentTypeForPath(relativePath),
+      initialContent ?? '',
+    );
   }
 
   private async createTextDocument(
@@ -2480,8 +2486,10 @@ export class LocalVaultClient implements VaultClient {
     };
   }
 
-  createDocument(relativePath: string) {
-    return tauriCommands.createNote(this.vault.path, relativePath);
+  createDocument(relativePath: string, initialContent?: string) {
+    return initialContent === undefined
+      ? tauriCommands.createNote(this.vault.path, relativePath)
+      : tauriCommands.createNote(this.vault.path, relativePath, initialContent);
   }
 
   createFolder(relativePath: string) {
