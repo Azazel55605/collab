@@ -83,7 +83,18 @@ export interface KanbanAutomationRule {
   action: KanbanAutomationAction;
 }
 
+export type KanbanMessageSource =
+  | {
+      kind: 'conversation';
+      serverUrl: string;
+      conversationId: string;
+      messageId: string;
+      sequence: string;
+    }
+  | { kind: 'vault'; serverUrl?: string; vaultId: string; messageId: string };
+
 export interface KanbanCard {
+  sourceMessage?: KanbanMessageSource;
   id: string;
   title: string;
   description?: string;

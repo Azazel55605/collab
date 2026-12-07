@@ -18,6 +18,7 @@ import { QUICK_REACTIONS } from './emojiData';
 import { EmojiPicker } from './EmojiPicker';
 
 export interface MessageActions {
+  createCard?: (message: HostedChatPageMessage) => void;
   react: (message: HostedChatPageMessage, emoji: string, reacted: boolean) => void;
   reply: (message: HostedChatPageMessage) => void;
   edit: (message: HostedChatPageMessage) => void;
@@ -193,6 +194,14 @@ export function ConversationMessageItem({
                   <Copy size={15} />
                   Copy text
                 </DropdownMenuItem>
+                {actions.createCard && (
+                  <DropdownMenuItem
+                    disabled={!enabled}
+                    onSelect={() => actions.createCard?.(message)}
+                  >
+                    Create Kanban card…
+                  </DropdownMenuItem>
+                )}
                 {own && (
                   <DropdownMenuItem
                     className="conversation-menu-danger"
