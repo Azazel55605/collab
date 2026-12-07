@@ -3,6 +3,20 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useEditorStore } from './editorStore';
 
 describe('editorStore renameTab', () => {
+  it('records successful closes in active-first order and follows vault moves', async () => {
+    const editor = useEditorStore.getState();
+    editor.resetSession('first');
+    editor.openTab('a.md', 'a');
+    editor.openTab('folder/b.pdf', 'b', 'pdf');
+    editor.setActiveTab('a.md');
+    await editor.closeTabs(['a.md', 'folder/b.pdf']);
+    expect(useEditorStore.getState().recentlyClosed).toEqual(['a.md', 'folder/b.pdf']);
+    editor.openTab('a.md', 'a');
+    editor.renameTab('folder', 'new', 'new');
+    expect(useEditorStore.getState().recentlyClosed).toEqual(['new/b.pdf']);
+    editor.resetSession('second');
+    expect(useEditorStore.getState().recentlyClosed).toEqual([]);
+  });
   beforeEach(() => {
     useEditorStore.setState({
       sessionVaultPath: null,
