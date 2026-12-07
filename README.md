@@ -203,6 +203,9 @@ Container Registry and run with a single production Compose file.
   hosted accounts, with month/week/day/agenda/year views and calendar search
 - Recurrence, attendees, invitations, attachments, drag-to-reschedule/resize,
   archive/restore, conflicts, and offline operation queues
+- **Start lecture** on an event opens its attached vault files and a dated note.
+  Choose a Markdown template once per event series and vault. Starting the same
+  occurrence again reopens its note.
 - Deterministic cross-location mirroring and generated calendars for assigned
   Kanban tasks with bounded write-through
 - iCalendar import/export/subscriptions and publications, plus hosted CalDAV
