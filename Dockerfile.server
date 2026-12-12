@@ -1,4 +1,4 @@
-FROM rust:1.98-bookworm AS chef
+FROM rust:1.99-bookworm AS chef
 
 WORKDIR /app
 ENV CARGO_HTTP_MULTIPLEXING=false \
@@ -62,7 +62,7 @@ COPY apps/admin-web ./apps/admin-web
 COPY src ./src
 RUN pnpm admin:build
 
-FROM postgres:18-bookworm AS runtime
+FROM postgres:19-bookworm AS runtime
 
 RUN rm -f /usr/local/bin/gosu /usr/local/bin/docker-entrypoint.sh \
     && apt-get update \
