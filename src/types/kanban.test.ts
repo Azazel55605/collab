@@ -8,8 +8,28 @@ import {
   type KanbanBoard,
   normalizeKanbanBoard,
   runKanbanAutomations,
+  setCardChildBoard,
   setCardDoneState,
 } from './kanban';
+
+it('links a sub-board independently of attachments and preserves concurrent edits on unlink', () => {
+  const board = makeBoard();
+  const original = board.columns[0].cards[0];
+  original.attachmentPaths = ['Brief.md'];
+  const linked = setCardChildBoard(board, original, 'Plans/Task.kanban');
+  expect(original.childBoardPath).toBeUndefined();
+  expect(setCardChildBoard(linked, original, 'Stale.kanban')).toBe(linked);
+  const updated = linked.columns[0].cards[0];
+  const reopened = normalizeKanbanBoard(JSON.parse(JSON.stringify(linked)));
+  expect(reopened.columns[0].cards[0].childBoardPath).toBe('Plans/Task.kanban');
+  reopened.columns[0].cards[0].title = 'Renamed by another editor';
+  const unlinked = setCardChildBoard(reopened, updated);
+  expect(unlinked.columns[0].cards[0]).toMatchObject({
+    title: 'Renamed by another editor',
+    attachmentPaths: ['Brief.md'],
+    childBoardPath: undefined,
+  });
+});
 
 function makeBoard(): KanbanBoard {
   return normalizeKanbanBoard({

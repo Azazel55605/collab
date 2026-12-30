@@ -167,6 +167,26 @@ describe('KanbanPage save behavior', () => {
     cleanup();
   });
 
+  it('loads the winning board if another editor initializes a new child first', async () => {
+    tauriMocks.readNote
+      .mockResolvedValueOnce({ content: '', hash: 'empty', modifiedAt: 1 })
+      .mockResolvedValueOnce({
+        content: JSON.stringify({
+          columns: [{ id: 'one', title: 'Review', cards: [{ id: 'a', title: 'Added remotely' }] }],
+        }),
+        hash: 'winner',
+        modifiedAt: 2,
+      });
+    tauriMocks.writeNote.mockResolvedValueOnce({
+      hash: 'winner',
+      conflict: { theirContent: '{}' },
+    });
+    render(<KanbanPage relativePath="Boards/test.kanban" />);
+    await waitFor(() => expect(screen.getByTestId('card-count').textContent).toBe('1'));
+    expect(tauriMocks.writeNote).toHaveBeenCalledOnce();
+    expect(tauriMocks.writeNote.mock.calls[0][3]).toBe('empty');
+  });
+
   it('surfaces optimistic-write conflicts through the document status', async () => {
     tauriMocks.writeNote.mockResolvedValue({
       hash: 'hash-conflict',

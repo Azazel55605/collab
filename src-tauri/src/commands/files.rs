@@ -1304,7 +1304,12 @@ fn create_note_at_path(
         content
     } else if relative_path.to_ascii_lowercase().ends_with(".sql")
         || collab_documents::source_text::classify_source_path(relative_path).is_some()
+        || matches!(
+            collab_documents::classify_path(relative_path),
+            Some(collab_documents::DocumentKind::Kanban | collab_documents::DocumentKind::Canvas)
+        )
     {
+        // Board editors initialize an empty file on first open, just as in hosted vaults.
         String::new()
     } else {
         format!("# {}\n\n", name)
@@ -2557,6 +2562,23 @@ mod tests {
                 .unwrap();
         });
         assert_eq!(vault.read_text("Notes/Test.md").unwrap(), "after");
+    }
+
+    #[test]
+    fn board_files_start_empty_for_editor_initialization() {
+        let root = tempfile::tempdir().unwrap();
+        for (path, key) in [
+            ("Work/Child.kanban", None),
+            ("Work/Child.canvas", None),
+            ("Secret/Lab.KANBAN", Some([7; 32])),
+            ("Secret/Lab.CANVAS", Some([7; 32])),
+        ] {
+            let target = root.path().join(path);
+            create_note_at_path(&target, path, key, None).unwrap();
+            let note = super::read_note_from_path(&target, path, key).unwrap();
+            assert!(note.content.is_empty());
+            assert!(create_note_at_path(&target, path, key, None).is_err());
+        }
     }
 
     #[test]

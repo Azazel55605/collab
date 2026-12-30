@@ -67,6 +67,28 @@ describe('useCardDialogDraftSession', () => {
     expect(next.columns[1].cards[0].title).toBe('Other');
   });
 
+  it('commits edits before opening a child even when the debounce is still pending', () => {
+    const updateBoard = vi.fn();
+    const { result } = renderHook(() =>
+      useCardDialogDraftSession({
+        initialCard: { ...BASE_CARD, childBoardPath: 'Sub.kanban' },
+        columnId: 'todo',
+        updateBoard,
+        storeUpdateDraft: vi.fn(),
+      }),
+    );
+    act(() => result.current.patchDraft({ title: 'Last change' }));
+    act(() => result.current.commitPending());
+    expect(updateBoard).toHaveBeenCalledOnce();
+    const next = updateBoard.mock.calls[0][0]({ columns: [{ id: 'todo', cards: [BASE_CARD] }] });
+    expect(next.columns[0].cards[0]).toMatchObject({
+      title: 'Last change',
+      childBoardPath: 'Sub.kanban',
+    });
+    act(() => vi.advanceTimersByTime(300));
+    expect(updateBoard).toHaveBeenCalledOnce();
+  });
+
   it('patches the draft immediately and flushes the board update on debounce', () => {
     const updateBoard = vi.fn();
     const storeUpdateDraft = vi.fn();

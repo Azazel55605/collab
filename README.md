@@ -217,7 +217,10 @@ Container Registry and run with a single production Compose file.
 
 ### Canvas
 
-- Node types: note, file, text, and web
+- Note, file, text, web, symbol, and planning cards
+- Use **Add child canvas** to create or link a canvas. Open its miniature with
+  the arrow or a double-click and use the title breadcrumbs to return.
+- Print or export the whole canvas to PDF, including cards outside the viewport.
 - Drag files from the file tree onto the canvas
 - Rich card previews for notes, text-like files, images, PDFs, and websites
 - Web cards with preview/embed modes, optional auto-load, and global preview controls
@@ -228,6 +231,9 @@ Container Registry and run with a single production Compose file.
 
 - Multi-column drag-and-drop boards
 - Card attachments to vault files
+- Use **Add sub-board** inside a task to create or link another Kanban board.
+  Click the linked task to open it. Use its pencil to edit or unlink the task.
+- Print or export the filtered board to a paginated PDF from the **…** menu.
 - Create a card from a desktop vault, direct, group or channel message. Pick
   the destination board, column and assignee before saving. The card links back
   to the message through the reader's own account.

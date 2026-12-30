@@ -738,6 +738,20 @@ pub fn collect_kanban_references(
                 .get("title")
                 .and_then(|value| value.as_str())
                 .unwrap_or("Card");
+            if let Some(path) = card
+                .get("childBoardPath")
+                .and_then(|value| value.as_str())
+                .filter(|path| path_matches_or_descends(path, target_path))
+            {
+                references.push(FileReference {
+                    referenced_relative_path: path.to_owned(),
+                    source_relative_path: source_relative_path.to_owned(),
+                    source_document_type: "kanban".into(),
+                    reference_kind: "kanban-child-board".into(),
+                    display_label: Some(card_title.to_owned()),
+                    context: Some(column_title.to_owned()),
+                });
+            }
             let attachment_paths = card
                 .get("attachmentPaths")
                 .and_then(|paths| paths.as_array())
@@ -842,6 +856,18 @@ pub fn rewrite_kanban_references(
             let Some(card_obj) = card.as_object_mut() else {
                 continue;
             };
+
+            if let Some(path) = card_obj
+                .get("childBoardPath")
+                .and_then(|value| value.as_str())
+                .filter(|path| path_matches_or_descends(path, old_path))
+            {
+                if let Some(next) = new_path.and_then(|next| remap_path(path, old_path, next)) {
+                    card_obj.insert("childBoardPath".into(), next.into());
+                } else {
+                    card_obj.remove("childBoardPath");
+                }
+            }
 
             let mut remaining_paths: Vec<String> = card_obj
                 .get("attachmentPaths")
@@ -1037,6 +1063,20 @@ mod tests {
         );
         assert_eq!(wiki_image.len(), 1);
         assert_eq!(wiki_image[0].reference_kind, "note-wikilink");
+    }
+
+    #[test]
+    fn kanban_child_boards_follow_folder_moves_and_unlink_independently() {
+        let board = r#"{"columns":[{"title":"Doing","cards":[{"title":"Event","childBoardPath":"Work/Tasks.kanban","attachmentPaths":["Plan.md"]}]}]}"#;
+        let refs = collect_kanban_references(board, "Root.kanban", "Work").unwrap();
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].reference_kind, "kanban-child-board");
+        assert_eq!(refs[0].display_label.as_deref(), Some("Event"));
+        let moved = rewrite_kanban_references(board, "Work", Some("New")).unwrap();
+        assert!(moved.contains("New/Tasks.kanban"));
+        let removed = rewrite_kanban_references(&moved, "New/Tasks.kanban", None).unwrap();
+        assert!(!removed.contains("childBoardPath"));
+        assert!(removed.contains("Plan.md"));
     }
 
     #[test]

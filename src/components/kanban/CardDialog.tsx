@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2, Circle, Layers, Unlink } from 'lucide-react';
 
 import { openCardSource } from '../../lib/chatCardLinks';
 import { cn } from '../../lib/utils';
@@ -9,9 +9,11 @@ import { useEditorStore } from '../../store/editorStore';
 import { useKanbanStore } from '../../store/kanbanStore';
 import { useUiStore } from '../../store/uiStore';
 import { useVaultStore } from '../../store/vaultStore';
-import { getCardAttachmentPaths, type KanbanCard } from '../../types/kanban';
+import { getCardAttachmentPaths, type KanbanCard, setCardChildBoard } from '../../types/kanban';
 import type { NoteFile } from '../../types/vault';
 import { useKanbanContext } from '../../views/KanbanPage';
+import { BoardLayerDialog } from '../boards/BoardLayer';
+import { openBoardLayer } from '../boards/boardNavigation';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent } from '../ui/dialog';
 import { Textarea } from '../ui/textarea';
@@ -83,7 +85,7 @@ function getTabTypeForPath(path: string): 'note' | 'canvas' | 'kanban' | 'image'
 }
 
 export default function CardDialog({ card: initialCard, columnId, onClose }: Props) {
-  const { updateBoard, knownUsers, board, caps } = useKanbanContext();
+  const { updateBoard, knownUsers, board, caps, relativePath, readOnly } = useKanbanContext();
   const { myUserId, myUserName, myUserColor } = useCollabStore();
   const openTab = useEditorStore((state) => state.openTab);
   const { setActiveView, dateFormat } = useUiStore();
@@ -95,9 +97,11 @@ export default function CardDialog({ card: initialCard, columnId, onClose }: Pro
   const [startDateOpen, setStartDateOpen] = useState(false);
   const [dueDateOpen, setDueDateOpen] = useState(false);
   const [notePickerOpen, setNotePickerOpen] = useState(false);
+  const [addingBoard, setAddingBoard] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const {
     draft,
+    commitPending,
     setDraft,
     patchDraft,
     currentColumnId,
@@ -255,8 +259,22 @@ export default function CardDialog({ card: initialCard, columnId, onClose }: Pro
 
   const showTagSuggestions = tagInputFocused && suggestedTags.length > 0;
 
+  function linkBoard(path?: string) {
+    commitPending();
+    updateBoard((prev) => setCardChildBoard(prev, draft, path));
+    onClose();
+  }
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          commitPending();
+          onClose();
+        }
+      }}
+    >
       <DialogContent className="flex max-h-[88vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         {/* ── Title row ─────────────────────────────────────────────────── */}
         <div className="flex shrink-0 items-start gap-3 border-b border-border/50 py-4 pr-14 pl-6">
@@ -293,6 +311,51 @@ export default function CardDialog({ card: initialCard, columnId, onClose }: Pro
         <div className="flex flex-1 min-h-0">
           {/* Main column */}
           <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto px-6 py-5">
+            {draft.childBoardPath ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-w-0"
+                  title={draft.childBoardPath}
+                  onClick={() => {
+                    commitPending();
+                    if (openBoardLayer(relativePath, draft.childBoardPath!)) onClose();
+                  }}
+                >
+                  <Layers />
+                  Open sub-board
+                  <span className="truncate text-muted-foreground">{draft.childBoardPath}</span>
+                </Button>
+                {!readOnly && caps.editContent && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Remove the link and keep the board file"
+                    onClick={() => linkBoard()}
+                  >
+                    <Unlink />
+                    Unlink
+                  </Button>
+                )}
+              </div>
+            ) : (
+              !readOnly &&
+              caps.editContent && (
+                <Button
+                  className="self-start"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    commitPending();
+                    setAddingBoard(true);
+                  }}
+                >
+                  <Layers />
+                  Add sub-board…
+                </Button>
+              )
+            )}
             {draft.sourceMessage && (
               <Button
                 variant="outline"
@@ -388,6 +451,14 @@ export default function CardDialog({ card: initialCard, columnId, onClose }: Pro
         </div>
       </DialogContent>
 
+      {addingBoard && !readOnly && caps.editContent && (
+        <BoardLayerDialog
+          parent={relativePath}
+          suggestedName={draft.title}
+          onClose={() => setAddingBoard(false)}
+          onSelect={(file) => linkBoard(file.relativePath)}
+        />
+      )}
       <CardDialogMoveTagsPrompt
         draftTitle={draft.title}
         prompt={moveTagsPrompt}

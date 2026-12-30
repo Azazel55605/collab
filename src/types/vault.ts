@@ -151,6 +151,7 @@ export type FileReferenceSourceDocumentType = 'note' | 'kanban' | 'canvas';
 export type FileReferenceKind =
   | 'note-markdown-link'
   | 'note-wikilink'
+  | 'kanban-child-board'
   | 'kanban-attachment'
   | 'canvas-file-node'
   | 'canvas-note-node';

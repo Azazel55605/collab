@@ -3,6 +3,7 @@ import {
   FileText,
   Flag,
   Globe,
+  Layers,
   LayoutTemplate,
   PencilLine,
   Plus,
@@ -28,6 +29,7 @@ interface CanvasToolbarProps {
   zoomLabel: string;
   onAddNote: () => void;
   onAddFile: () => void;
+  onAddCanvas?: () => void;
   onAddText: () => void;
   onAddWeb: () => void;
   onAddSymbol: () => void;
@@ -45,6 +47,7 @@ export function CanvasToolbar({
   zoomLabel,
   onAddNote,
   onAddFile,
+  onAddCanvas,
   onAddText,
   onAddWeb,
   onAddSymbol,
@@ -71,6 +74,15 @@ export function CanvasToolbar({
           <RailButton label="Add file" hint="Add a file from the vault" onClick={onAddFile}>
             <FileText />
           </RailButton>
+          {onAddCanvas && (
+            <RailButton
+              label="Add child canvas"
+              hint="Create or link a canvas"
+              onClick={onAddCanvas}
+            >
+              <Layers />
+            </RailButton>
+          )}
           <RailButton label="Add text" onClick={onAddText}>
             <PencilLine />
           </RailButton>

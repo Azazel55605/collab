@@ -183,7 +183,7 @@ export default function KanbanPage({ relativePath }: { relativePath: string | nu
   // Live co-editing session for hosted boards; null = REST optimistic-write path.
   const [liveSession, setLiveSession] = useState<LiveJsonSession | null>(null);
   const liveSessionRef = useRef<LiveJsonSession | null>(null);
-  const [isLoadingBoard, setIsLoadingBoard] = useState(false);
+  const [isLoadingBoard, setIsLoadingBoard] = useState(!!relativePath && !!vault);
   const [refreshPulse, setRefreshPulse] = useState(false);
   // Mirrors the latest board so live edits and remote merges always derive from
   // the freshest state (including just-applied remote changes).
@@ -313,14 +313,25 @@ export default function KanbanPage({ relativePath }: { relativePath: string | nu
         if (content.trim()) {
           const displayed = displayBoard(normalizeKanbanBoard(JSON.parse(content) as KanbanBoard));
           controller.initialize(serializeBoardRaw(displayed), version, 'rest');
-        } else if (isInitial && !readOnly) {
+        } else if (isInitial) {
           const def = makeDefaultBoard();
-          const result = await client.writeDocument(
-            relativePath,
-            JSON.stringify(def, null, 2),
-            undefined,
-          );
-          if (!isMountedRef.current) return;
+          if (readOnly) {
+            controller.initialize(serializeBoardRaw(def), version, 'rest');
+            return;
+          }
+          // Two people can follow the same new card before either has seeded the board.
+          const result = await client.writeDocument(relativePath, serializeBoardRaw(def), version);
+          if (!isMountedRef.current || liveSessionRef.current) return;
+          if (result.conflict) {
+            const latest = await client.readDocument(relativePath);
+            if (!isMountedRef.current || liveSessionRef.current) return;
+            controller.initialize(
+              serializeBoardRaw(displayBoard(parseBoardContent(latest.content))),
+              latest.version,
+              'rest',
+            );
+            return;
+          }
           controller.load(serializeBoardRaw(displayBoard(def)), result.version, 'rest');
         }
       } catch {

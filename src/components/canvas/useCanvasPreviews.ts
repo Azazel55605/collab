@@ -13,11 +13,13 @@ import { previewScheduler } from '../../lib/previewScheduler';
 import { tauriCommands } from '../../lib/tauri';
 import { createVaultClient } from '../../lib/vaultClient';
 import { onReplicaMutated } from '../../lib/vaultReplica';
+import { vaultTreeIndex } from '../../lib/vaultTreeIndex';
 import {
   prefetchWebPreviews,
   requestWebPreview as requestCachedWebPreview,
 } from '../../lib/webPreviewCache';
 import type { CanvasWebCardDefaultMode } from '../../store/uiStore';
+import { useVaultStore } from '../../store/vaultStore';
 import type { CanvasNode, CanvasWebDisplayMode } from '../../types/canvas';
 import type { VaultMeta } from '../../types/vault';
 
@@ -225,6 +227,25 @@ export function useCanvasPreviews({
               nextPreview = {
                 imageSrc: await getPdfPreviewDataUrl(client, path, { signal: request.signal }),
               };
+            } else if (node.type === 'file' && extension === 'canvas') {
+              const { canvasMiniature, CHILD_PREVIEW_BYTES } = await import('./canvasDrawing');
+              const state = useVaultStore.getState();
+              const file = vaultTreeIndex(state.fileTree).byPath.get(path);
+              if (
+                !file ||
+                file.isFolder ||
+                file.size > CHILD_PREVIEW_BYTES ||
+                state.vault?.id !== vault.id ||
+                state.isVaultLocked
+              )
+                throw new Error('Canvas preview unavailable.');
+              const { content } = await previewScheduler.run(
+                previewIdentity(client, path, 'text'),
+                () => client.readDocument(path),
+                { signal: request.signal },
+              );
+              if (!current()) throw new DOMException('Cancelled', 'AbortError');
+              nextPreview = { imageSrc: canvasMiniature(content) };
             } else if (node.type === 'note') {
               const { content } = await previewScheduler.run(
                 previewIdentity(client, path, 'text'),
@@ -314,6 +335,22 @@ export function useCanvasPreviews({
           ...prev,
           [previewKey]: failedPreview,
         }));
+        if (node.type === 'file' && /\.canvas$/i.test(node.relativePath)) {
+          setNodes((prev) =>
+            prev.map((flowNode) =>
+              flowNode.data.relativePath === node.relativePath
+                ? {
+                    ...flowNode,
+                    data: {
+                      ...flowNode.data,
+                      imageSrc: null,
+                      excerpt: 'Preview unavailable. Open the canvas to check the file.',
+                    },
+                  }
+                : flowNode,
+            ),
+          );
+        }
         if (node.type === 'web') {
           setNodes((prev) =>
             prev.map((flowNode) => {

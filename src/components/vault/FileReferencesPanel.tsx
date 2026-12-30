@@ -22,6 +22,8 @@ interface FileReferencesPanelProps {
 
 function getReferenceIcon(reference: FileReference) {
   switch (reference.referenceKind) {
+    case 'kanban-child-board':
+      return <LayoutDashboard size={12} className="text-primary/80" />;
     case 'kanban-attachment':
       return <Paperclip size={12} className="text-emerald-400/80" />;
     case 'canvas-file-node':
@@ -45,6 +47,8 @@ function getSourceDocumentIcon(reference: FileReference) {
 
 function getReferenceKindLabel(reference: FileReference) {
   switch (reference.referenceKind) {
+    case 'kanban-child-board':
+      return 'Kanban sub-board';
     case 'kanban-attachment':
       return 'Kanban attachment';
     case 'canvas-file-node':

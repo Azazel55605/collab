@@ -9,6 +9,7 @@ import { isSqlitePath } from '../lib/sqliteFiles';
 import { getVaultDocumentTabType } from '../lib/vaultLinks';
 
 export interface OpenTab {
+  layerParents?: string[];
   relativePath: string;
   title: string;
   isDirty: boolean;
@@ -110,7 +111,13 @@ interface EditorState {
   deckViewStates: Record<string, DeckViewState>;
   setSessionVaultPath: (vaultPath: string | null) => void;
   resetSession: (vaultPath?: string | null) => void;
-  openTab: (relativePath: string, title: string, type?: OpenTab['type']) => void;
+  boardEntry?: { path: string; direction: 'in' | 'out' };
+  openTab: (
+    relativePath: string,
+    title: string,
+    type?: OpenTab['type'],
+    layerFrom?: string,
+  ) => void;
   closeTab: (relativePath: string) => void;
   closeTabs: (relativePaths: string[], remember?: boolean) => Promise<boolean>;
   removeViewStates: (relativePath: string) => void;
@@ -227,6 +234,7 @@ export const useEditorStore = create<EditorState>()(
       resetSession: (vaultPath = null) => {
         documentSessionRetention.clear();
         set({
+          boardEntry: undefined,
           sessionVaultPath: vaultPath,
           recentlyClosed: [],
           openTabs: [],
@@ -243,7 +251,7 @@ export const useEditorStore = create<EditorState>()(
         flushEditorPersistence();
       },
 
-      openTab: (relativePath, title, type = 'note') => {
+      openTab: (relativePath, title, type = 'note', layerFrom) => {
         if (isSqlitePath(relativePath) || isMediaSidecarPath(relativePath)) return;
         void runDocumentNavigation(() => {
           const { openTabs, activeTabPath, documentFocusRequest } = get();
@@ -257,10 +265,28 @@ export const useEditorStore = create<EditorState>()(
               ...Object.entries(states).filter(([key]) => viewPath(key) !== relativePath),
               ...Object.entries(states).filter(([key]) => viewPath(key) === relativePath),
             ]);
+          const tabs = exists
+            ? openTabs
+            : [...openTabs, { relativePath, title, isDirty: false, savedHash: null, type }];
+          const origin =
+            layerFrom &&
+            openTabs.find((tab) => tab.relativePath === layerFrom && tab.type === type);
+          const trail = origin && [...(origin.layerParents ?? []), origin.relativePath];
+          const ancestor = trail ? trail.indexOf(relativePath) : -1;
           set({
-            openTabs: exists
-              ? openTabs
-              : [...openTabs, { relativePath, title, isDirty: false, savedHash: null, type }],
+            openTabs: trail
+              ? tabs.map((tab) =>
+                  tab.relativePath !== relativePath
+                    ? tab
+                    : {
+                        ...tab,
+                        layerParents: ancestor < 0 ? trail.slice(-64) : trail.slice(0, ancestor),
+                      },
+                )
+              : tabs,
+            boardEntry: trail
+              ? { path: relativePath, direction: ancestor < 0 ? 'in' : 'out' }
+              : undefined,
             activeTabPath: relativePath,
             recentlyClosed: get().recentlyClosed.filter((path) => path !== relativePath),
             documentFocusRequest: documentFocusRequest + 1,
@@ -294,6 +320,7 @@ export const useEditorStore = create<EditorState>()(
           }
           set({
             openTabs,
+            boardEntry: undefined,
             recentlyClosed: remember
               ? [...new Set([...closed, ...state.recentlyClosed])].slice(0, 32)
               : state.recentlyClosed,
@@ -316,6 +343,16 @@ export const useEditorStore = create<EditorState>()(
             ),
           );
         set((state) => ({
+          openTabs: state.openTabs.map((tab) =>
+            tab.layerParents
+              ? {
+                  ...tab,
+                  layerParents: tab.layerParents.filter(
+                    (path) => path !== relativePath && !path.startsWith(relativePath + '/'),
+                  ),
+                }
+              : tab,
+          ),
           recentlyClosed: state.recentlyClosed.filter(
             (path) => path !== relativePath && !path.startsWith(`${relativePath}/`),
           ),
@@ -330,6 +367,7 @@ export const useEditorStore = create<EditorState>()(
         runDocumentNavigation(() =>
           set((state) => ({
             activeTabPath: relativePath,
+            boardEntry: undefined,
             documentFocusRequest: state.documentFocusRequest + 1,
           })),
         ),
@@ -388,8 +426,18 @@ export const useEditorStore = create<EditorState>()(
               ? newPath + path.slice(oldPath.length)
               : path,
           ),
-          openTabs: state.openTabs.map((t) =>
-            t.relativePath === oldPath
+          openTabs: state.openTabs.map((tab) => {
+            const t = tab.layerParents
+              ? {
+                  ...tab,
+                  layerParents: tab.layerParents.map((path) =>
+                    path === oldPath || path.startsWith(oldPath + '/')
+                      ? newPath + path.slice(oldPath.length)
+                      : path,
+                  ),
+                }
+              : tab;
+            return t.relativePath === oldPath
               ? {
                   ...t,
                   relativePath: newPath,
@@ -401,8 +449,8 @@ export const useEditorStore = create<EditorState>()(
                 }
               : t.relativePath.startsWith(`${oldPath}/`)
                 ? { ...t, relativePath: `${newPath}${t.relativePath.slice(oldPath.length)}` }
-                : t,
-          ),
+                : t;
+          }),
           activeTabPath:
             state.activeTabPath === oldPath
               ? newPath

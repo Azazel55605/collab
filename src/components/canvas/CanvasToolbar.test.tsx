@@ -65,6 +65,7 @@ describe('CanvasToolbar', () => {
   });
 
   it('fires add actions from the toolbar', () => {
+    const onAddCanvas = vi.fn();
     const onAddNote = vi.fn();
     const onAddFile = vi.fn();
     const onAddText = vi.fn();
@@ -74,6 +75,7 @@ describe('CanvasToolbar', () => {
     render(
       <CanvasToolbar
         zoomLabel="100%"
+        onAddCanvas={onAddCanvas}
         onAddNote={onAddNote}
         onAddFile={onAddFile}
         onAddText={onAddText}
@@ -94,6 +96,8 @@ describe('CanvasToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: /add web/i }));
     fireEvent.click(screen.getByRole('button', { name: /add symbol/i }));
 
+    fireEvent.click(screen.getByRole('button', { name: /add child canvas/i }));
+    expect(onAddCanvas).toHaveBeenCalledOnce();
     expect(onAddNote).toHaveBeenCalled();
     expect(onAddFile).toHaveBeenCalled();
     expect(onAddText).toHaveBeenCalled();

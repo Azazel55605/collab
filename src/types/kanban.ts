@@ -94,6 +94,7 @@ export type KanbanMessageSource =
   | { kind: 'vault'; serverUrl?: string; vaultId: string; messageId: string };
 
 export interface KanbanCard {
+  childBoardPath?: string;
   sourceMessage?: KanbanMessageSource;
   id: string;
   title: string;
@@ -460,6 +461,30 @@ function setCardStateWithRecurrence(
 
 export function setCardDoneState(board: KanbanBoard, cardId: string, isDone: boolean): KanbanBoard {
   return setCardStateWithRecurrence(board, cardId, isDone);
+}
+
+/** Apply just the layer link to the latest card, keeping simultaneous moves and edits. */
+export function setCardChildBoard(
+  board: KanbanBoard,
+  card: Pick<KanbanCard, 'id' | 'childBoardPath'>,
+  path?: string,
+): KanbanBoard {
+  for (const column of board.columns) {
+    const target = column.cards.find((item) => item.id === card.id);
+    if (!target) continue;
+    if (target.childBoardPath !== card.childBoardPath || target.childBoardPath === path)
+      return board;
+    const updated = { ...target, childBoardPath: path };
+    return {
+      ...board,
+      columns: board.columns.map((col) =>
+        col !== column
+          ? col
+          : { ...column, cards: column.cards.map((item) => (item === target ? updated : item)) },
+      ),
+    };
+  }
+  return board;
 }
 
 export function normalizeKanbanBoard(input: KanbanBoard): KanbanBoard {

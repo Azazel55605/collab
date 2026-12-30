@@ -89,6 +89,41 @@ describe('useCanvasNodeCommands', () => {
     expect(setPickerMode).toHaveBeenCalledWith(null);
   });
 
+  it('inserts a child canvas as a portable file node at the requested position', () => {
+    const addCanvasNode = vi.fn();
+    const { result } = renderHook(() =>
+      useCanvasNodeCommands({
+        reactFlow: { screenToFlowPosition: (point) => point },
+        viewportRef: { current: null },
+        pickerMode: 'canvas',
+        pickerInsertPosition: { x: 12, y: -14 },
+        setPickerMode: vi.fn(),
+        allFiles: [],
+        addCanvasNode,
+        addCanvasNodes: vi.fn(),
+        addCanvasEdges: vi.fn(),
+      }),
+    );
+    result.current.handlePickerSelect({
+      name: 'Detail.canvas',
+      extension: 'canvas',
+      relativePath: 'A/Detail.canvas',
+      modifiedAt: 1,
+      size: 0,
+      isFolder: false,
+    });
+    expect(addCanvasNode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'file',
+        relativePath: 'A/Detail.canvas',
+        position: { x: 12, y: -14 },
+        width: 360,
+        height: 245,
+      }),
+      undefined,
+    );
+  });
+
   it('creates a dropped file node from drag data', () => {
     const addCanvasNode = vi.fn();
 

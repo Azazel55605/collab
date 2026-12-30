@@ -1,4 +1,13 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   applyNodeChanges,
@@ -21,8 +30,11 @@ import {
 } from '@xyflow/react';
 import type { FinalConnectionState, OnConnectStartParams } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Layout, Loader2 } from 'lucide-react';
+import { Layout, Loader2, Printer } from 'lucide-react';
 
+import { BoardLayerDialog, BoardTitle } from '../components/boards/BoardLayer';
+import { openBoardLayer, useBoardEntry } from '../components/boards/boardNavigation';
+import type { BoardSnapshot } from '../components/boards/BoardOutputDialog';
 import {
   createSplitJunctionNode,
   mergeSingleJunction,
@@ -62,11 +74,13 @@ import { useCollabContext } from '../components/collaboration/CollabProvider';
 import LivePeers from '../components/collaboration/LivePeers';
 import { DocumentStatusPill } from '../components/layout/DocumentStatusPill';
 import {
+  DocumentMoreMenu,
   DocumentTopBar,
   getDocumentBaseName,
   getDocumentFolderPath,
 } from '../components/layout/DocumentTopBar';
 import { ReadOnlyBanner } from '../components/layout/ReadOnlyBanner';
+import { DropdownMenuItem } from '../components/ui/dropdown-menu';
 import { useCollabIdentity } from '../lib/collabIdentity';
 import type {
   DocumentSessionController,
@@ -92,7 +106,7 @@ import type {
   PlanningCanvasNode,
 } from '../types/canvas';
 import type { NoteFile } from '../types/vault';
-import { isVaultReadOnly, type KnownUser } from '../types/vault';
+import { isVaultReadOnly, type KnownUser, vaultCan } from '../types/vault';
 
 const CANVAS_GRID = 24;
 const CANVAS_HANDLE_AXIS_SWITCH_RATIO = 1.25;
@@ -487,9 +501,14 @@ function getAutoConnectEdge({
   };
 }
 
+const BoardOutputDialog = lazy(() => import('../components/boards/BoardOutputDialog'));
+
 function CanvasBoard({ relativePath }: { relativePath: string | null }) {
   const vault = useVaultStore((state) => state.vault);
   const readOnly = isVaultReadOnly(vault);
+  const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
+  const entry = useBoardEntry(relativePath);
+  const canAddCanvas = !readOnly && vaultCan(vault, 'file.write');
   const fileTree = useVaultStore((state) => state.fileTree);
   const openTab = useEditorStore((state) => state.openTab);
   const markDirty = useEditorStore((state) => state.markDirty);
@@ -564,8 +583,11 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
     [allFiles],
   );
   const availableFiles = useMemo(
-    () => allFiles.filter((file) => file.extension.toLowerCase() !== 'md'),
-    [allFiles],
+    () =>
+      allFiles.filter(
+        (file) => file.extension.toLowerCase() !== 'md' && file.relativePath !== relativePath,
+      ),
+    [allFiles, relativePath],
   );
   const selectedEdge = useMemo(() => edges.find((edge) => edge.selected), [edges]);
   const selectedNode = useMemo(() => nodes.find((node) => node.selected), [nodes]);
@@ -628,12 +650,16 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
   const openRelativePath = useCallback(
     (path: string) => {
       const type = getVaultDocumentTabType(path);
+      if (type === 'canvas' && relativePath) {
+        openBoardLayer(relativePath, path);
+        return;
+      }
       openTab(path, getNameWithoutExtension(getBaseName(path)), type);
       if (type === 'canvas') setActiveView('canvas');
       else if (type === 'kanban') setActiveView('kanban');
       else setActiveView('editor');
     },
-    [openTab, setActiveView],
+    [openTab, setActiveView, relativePath],
   );
 
   const updateTextContent = useCallback(
@@ -1551,7 +1577,7 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
         pendingAutoConnect: insertSession?.autoConnect ?? pendingAutoConnectRef.current,
       });
 
-      if (item.id === 'note' || item.id === 'file') {
+      if (item.id === 'note' || item.id === 'file' || item.id === 'canvas') {
         setPickerMode(item.id);
         return;
       }
@@ -1702,8 +1728,19 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
         refreshPulse && 'app-refresh-pulse',
       )}
     >
+      {snapshot && (
+        <Suspense fallback={null}>
+          <BoardOutputDialog
+            snapshot={snapshot}
+            path={relativePath}
+            onClose={() => setSnapshot(null)}
+          />
+        </Suspense>
+      )}
       <DocumentTopBar
-        title={getDocumentBaseName(relativePath, 'Canvas')}
+        title={
+          <BoardTitle path={relativePath} title={getDocumentBaseName(relativePath, 'Canvas')} />
+        }
         subtitle={getDocumentFolderPath(relativePath)}
         icon={<Layout />}
         status={<DocumentStatusPill status={canvasSnapshot.status} compact />}
@@ -1714,6 +1751,19 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
               {edges.length === 1 ? 'link' : 'links'}
             </span>
             <LivePeers peers={livePeers} />
+            <DocumentMoreMenu label="More canvas actions">
+              <DropdownMenuItem
+                disabled={canvasLoading || !!canvasLoadError}
+                onSelect={() =>
+                  setSnapshot({
+                    kind: 'canvas',
+                    data: { nodes: nodes.map(fromFlowNode), edges: edges.map(fromFlowEdge) },
+                  })
+                }
+              >
+                <Printer /> Print / Export PDF…
+              </DropdownMenuItem>
+            </DocumentMoreMenu>
           </>
         }
       />
@@ -1722,6 +1772,7 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
 
       <div
         ref={viewportRef}
+        data-board-entry={canvasLoading ? undefined : entry}
         className="relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_top,oklch(0.24_0.04_230_/_0.16),transparent_45%),linear-gradient(to_bottom,transparent,transparent)]"
         onDragOver={
           readOnly
@@ -1737,6 +1788,7 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
           zoomLabel={zoomLabel}
           onAddNote={() => setPickerMode('note')}
           onAddFile={() => setPickerMode('file')}
+          onAddCanvas={canAddCanvas ? () => setPickerMode('canvas') : undefined}
           onAddText={addTextNode}
           onAddWeb={addWebNode}
           onAddSymbol={() => setSymbolPickerState({ open: true, mode: 'insert', position: null })}
@@ -1756,8 +1808,21 @@ function CanvasBoard({ relativePath }: { relativePath: string | null }) {
             </div>
           </div>
         )}
+        {pickerMode === 'canvas' && canAddCanvas && !canvasLoadError && !canvasLoading && (
+          <BoardLayerDialog
+            parent={relativePath}
+            onClose={() => {
+              setPickerMode(null);
+              setInsertSession(null);
+              pendingAutoConnectRef.current = null;
+            }}
+            onSelect={(file) =>
+              handlePickerSelect(file, insertSession?.autoConnect ?? pendingAutoConnectRef.current)
+            }
+          />
+        )}
         <CanvasPickerDialog
-          open={pickerMode !== null}
+          open={pickerMode !== null && pickerMode !== 'canvas'}
           mode={pickerMode}
           files={
             pickerMode === 'note'

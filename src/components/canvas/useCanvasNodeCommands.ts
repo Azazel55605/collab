@@ -88,8 +88,9 @@ export function useCanvasNodeCommands({
           type: 'file',
           relativePath: file.relativePath,
           position: center,
-          width: DEFAULT_NODE_SIZE.width,
-          height: DEFAULT_NODE_SIZE.height,
+          ...(/\.canvas$/i.test(file.relativePath)
+            ? { width: 360, height: 245 }
+            : DEFAULT_NODE_SIZE),
         };
         addCanvasNode(node, pendingAutoConnect);
       }

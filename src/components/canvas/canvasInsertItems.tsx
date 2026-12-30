@@ -5,6 +5,7 @@ import {
   FileText,
   Flag,
   Globe,
+  Layers,
   PencilLine,
   Plus,
   Route,
@@ -16,6 +17,7 @@ import type { CanvasNodeType, PlanningCanvasNode } from '../../types/canvas';
 
 export type CanvasInsertItem =
   | { id: 'note'; label: string; keywords: string; group: 'Content'; icon: ReactNode }
+  | { id: 'canvas'; label: string; keywords: string; group: 'Content'; icon: ReactNode }
   | { id: 'file'; label: string; keywords: string; group: 'Content'; icon: ReactNode }
   | { id: 'text'; label: string; keywords: string; group: 'Content'; icon: ReactNode }
   | { id: 'web'; label: string; keywords: string; group: 'Content'; icon: ReactNode }
@@ -50,6 +52,13 @@ export const canvasInsertItems: CanvasInsertItem[] = [
     keywords: 'asset pdf image attachment',
     group: 'Content',
     icon: <FileText size={14} />,
+  },
+  {
+    id: 'canvas',
+    label: 'Child canvas',
+    keywords: 'subcanvas layer diagram link nested board',
+    group: 'Content',
+    icon: <Layers size={14} />,
   },
   {
     id: 'text',
