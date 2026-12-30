@@ -315,6 +315,27 @@
   }
 }
 
+@keyframes board-layer-in {
+  from {
+    transform: translateY(6px) scale(0.968);
+    opacity: 0.46;
+  }
+}
+@keyframes board-layer-out {
+  from {
+    transform: translateY(-4px) scale(1.026);
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-board-entry='in'] {
+    animation: board-layer-in var(--motion-slow) var(--motion-ease-emphasized) backwards;
+  }
+  [data-board-entry='out'] {
+    animation: board-layer-out var(--motion-slow) var(--motion-ease-standard) backwards;
+  }
+}
+[data-motion='off'] [data-board-entry],
 [data-motion='off'] [data-workspace-entry] {
   animation: none;
 }

@@ -17,7 +17,7 @@ const IMAGE_EXTENSIONS = new Set([
   'avif',
 ]);
 
-export type CanvasPickerMode = 'note' | 'file' | 'linked-path' | null;
+export type CanvasPickerMode = 'note' | 'file' | 'canvas' | 'linked-path' | null;
 
 function getNameWithoutExtension(name: string): string {
   return name.replace(/\.[^.]+$/, '');

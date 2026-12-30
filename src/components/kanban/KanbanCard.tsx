@@ -14,6 +14,7 @@ import {
   Circle,
   Copy,
   FolderInput,
+  Layers,
   MessageSquare,
   Paperclip,
   Pencil,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
+import { getVaultDocumentTitle } from '../../lib/vaultLinks';
 import { useCollabStore } from '../../store/collabStore';
 import { useKanbanStore } from '../../store/kanbanStore';
 import { type DateFormat, formatDate, useUiStore } from '../../store/uiStore';
@@ -30,10 +32,13 @@ import {
   type KanbanCard,
   type KanbanColumn,
   mergeUniqueTags,
+  setCardChildBoard,
   setCardDoneState,
 } from '../../types/kanban';
 import type { KnownUser } from '../../types/vault';
 import { useKanbanContext } from '../../views/KanbanPage';
+import { BoardLayerDialog } from '../boards/BoardLayer';
+import { openBoardLayer } from '../boards/boardNavigation';
 import { ChoiceCard, ChoiceGroup } from '../ui/app-dialog';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -85,6 +90,7 @@ interface InnerProps {
   isDragging: boolean;
   isOverlay?: boolean;
   onToggleDone: (e: React.MouseEvent) => void;
+  onEdit?: () => void;
 }
 
 const KanbanCardInner = memo(function KanbanCardInner({
@@ -95,6 +101,7 @@ const KanbanCardInner = memo(function KanbanCardInner({
   isDragging,
   isOverlay,
   onToggleDone,
+  onEdit,
 }: InnerProps) {
   const isOverdue = card.dueDate ? new Date(card.dueDate + 'T23:59:59') < new Date() : false;
   const assignedUsers = knownUsers.filter((u) => card.assignees.includes(u.userId));
@@ -102,6 +109,8 @@ const KanbanCardInner = memo(function KanbanCardInner({
   const checklistDone = card.checklist?.filter((i) => i.checked).length ?? 0;
   const checklistPercent = checklistTotal > 0 ? (checklistDone / checklistTotal) * 100 : 0;
   const attachments = getCardAttachmentPaths(card);
+  const childName =
+    typeof card.childBoardPath === 'string' ? getVaultDocumentTitle(card.childBoardPath) : '';
 
   return (
     <div
@@ -179,6 +188,41 @@ const KanbanCardInner = memo(function KanbanCardInner({
           </p>
         </div>
 
+        {childName && (
+          <div
+            className="mt-2 flex min-w-0 items-center gap-1"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 min-w-0 flex-1 justify-start bg-primary/10 px-2 text-xs text-primary hover:bg-primary/15"
+              title={card.childBoardPath}
+              aria-label={'Open sub-board ' + card.childBoardPath}
+            >
+              <Layers />
+              <span className="truncate">
+                {childName === card.title ? 'Open sub-board' : childName}
+              </span>
+              <ArrowRight className="ml-auto" />
+            </Button>
+            {onEdit && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground"
+                aria-label="Edit card"
+                title="Edit card"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onEdit();
+                }}
+              >
+                <Pencil />
+              </Button>
+            )}
+          </div>
+        )}
         {/* Checklist progress */}
         {checklistTotal > 0 && (
           <div className="mt-2 flex items-center gap-1.5">
@@ -289,11 +333,12 @@ function KanbanCardOverlay({ card, columnId }: Props) {
 }
 
 function SortableKanbanCard({ card, columnId }: Props) {
-  const { knownUsers, updateBoard, board, relativePath, caps, remoteCardEditors } =
+  const { knownUsers, updateBoard, board, relativePath, caps, remoteCardEditors, readOnly } =
     useKanbanContext();
   const { myUserId, myUserName } = useCollabStore();
   const { dateFormat } = useUiStore();
   const { boardPath, cardId: editingCardId, setEditing, clearEditing } = useKanbanStore();
+  const [addingBoard, setAddingBoard] = useState(false);
   const [destPicker, setDestPicker] = useState<KanbanColumn[] | null>(null);
 
   const dialogOpen = editingCardId === card.id && boardPath === relativePath;
@@ -483,9 +528,9 @@ function SortableKanbanCard({ card, columnId }: Props) {
     }));
   }, []);
 
-  function openDialog() {
+  const openDialog = useCallback(() => {
     setEditing(relativePath, card.id, columnId, card);
-  }
+  }, [setEditing, relativePath, card, columnId]);
 
   return (
     <>
@@ -501,7 +546,11 @@ function SortableKanbanCard({ card, columnId }: Props) {
             className={remoteEditor ? 'relative' : undefined}
             {...attributes}
             {...listeners}
-            onClick={openDialog}
+            aria-label={card.title}
+            onClick={() => {
+              if (!card.childBoardPath || !openBoardLayer(relativePath, card.childBoardPath))
+                openDialog();
+            }}
           >
             {remoteEditor && (
               <div
@@ -519,6 +568,7 @@ function SortableKanbanCard({ card, columnId }: Props) {
               dateFormat={dateFormat}
               isDragging={isDragging}
               onToggleDone={onToggleDone}
+              onEdit={card.childBoardPath ? openDialog : undefined}
             />
           </div>
         </ContextMenuTrigger>
@@ -527,6 +577,11 @@ function SortableKanbanCard({ card, columnId }: Props) {
           <ContextMenuItem className="text-xs" onSelect={openDialog}>
             <Pencil size={11} className="mr-2" /> Edit card
           </ContextMenuItem>
+          {!card.childBoardPath && !readOnly && caps.editContent && (
+            <ContextMenuItem className="text-xs" onSelect={() => setAddingBoard(true)}>
+              <Layers size={11} className="mr-2" /> Add sub-board…
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             className="text-xs"
             onSelect={() => {
@@ -599,6 +654,16 @@ function SortableKanbanCard({ card, columnId }: Props) {
         </ContextMenuContent>
       </ContextMenu>
 
+      {addingBoard && !readOnly && caps.editContent && !card.childBoardPath && (
+        <BoardLayerDialog
+          parent={relativePath}
+          suggestedName={card.title}
+          onClose={() => setAddingBoard(false)}
+          onSelect={(file) =>
+            updateBoard((prev) => setCardChildBoard(prev, card, file.relativePath))
+          }
+        />
+      )}
       {dialogOpen && <CardDialog card={card} columnId={columnId} onClose={clearEditing} />}
 
       {/* Done-destination picker — shown when multiple done-destination columns exist */}

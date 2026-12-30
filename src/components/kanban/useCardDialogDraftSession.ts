@@ -97,8 +97,15 @@ export function useCardDialogDraftSession({
     [cancelPendingFlush],
   );
 
+  const commitPending = useCallback(() => {
+    if (!saveTimerRef.current) return;
+    cancelPendingFlush();
+    updateBoard((prev) => applyCardDraftToBoard(prev, currentColIdRef.current, draft));
+  }, [cancelPendingFlush, draft, updateBoard]);
+
   return {
     draft,
+    commitPending,
     setDraft,
     patchDraft,
     currentColumnId,

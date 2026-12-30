@@ -176,7 +176,7 @@ export function useCanvasDocumentSession({
   const restCanvasRef = useRef<CanvasData | null>(null);
   const [restLoadedPath, setRestLoadedPath] = useState<string | null>(null);
   const [loadRevision, setLoadRevision] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(!!relativePath && !!vault);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadGenerationRef = useRef(0);
   const [refreshPulse, setRefreshPulse] = useState(false);

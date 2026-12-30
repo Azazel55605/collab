@@ -312,6 +312,9 @@ vault previews; the existing link-hover preference controls their visibility.
 
 - Respect global animation settings from `uiStore`.
 - Use existing motion timing tokens and app conventions.
+- For an explicit board layer change, ease the destination in from a slightly
+  smaller scale when entering and a slightly larger one when returning. Keep
+  ordinary document switches still and honor both reduced-motion settings.
 - On activity bar navigation, slide the incoming workspace a short distance
   from below when moving down the list and from above when moving up. Start
   the entrance when the view is ready. Keep the activity bar and status bar

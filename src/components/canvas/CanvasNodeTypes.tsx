@@ -2,6 +2,7 @@ import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Handle, NodeResizer, Position, useStore } from '@xyflow/react';
 import {
+  ArrowUpRight,
   Calendar,
   CheckCircle2,
   CircleDot,
@@ -502,6 +503,8 @@ function FileCardNode({
   selected?: boolean;
 }) {
   const isImage = !!data.imageSrc;
+  const isLayer = data.extension === 'canvas';
+  const open = () => data.relativePath && data.onOpen?.(data.relativePath);
 
   return (
     <div className="group relative h-full w-full">
@@ -516,10 +519,14 @@ function FileCardNode({
         />
       ) : null}
       <CanvasCardFrame selected={selected}>
-        <button
-          onDoubleClick={() => data.relativePath && data.onOpen?.(data.relativePath)}
+        <div
+          onDoubleClick={open}
           className="flex h-full min-h-0 w-full flex-1 flex-col text-left text-foreground"
-          type="button"
+          role={isLayer ? undefined : 'button'}
+          tabIndex={isLayer ? undefined : 0}
+          onKeyDown={(event) => {
+            if (!isLayer && event.key === 'Enter') open();
+          }}
         >
           <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
             <div className="flex size-7 items-center justify-center rounded-xl bg-primary/12 text-primary">
@@ -529,14 +536,30 @@ function FileCardNode({
               <div className="truncate text-sm font-semibold text-foreground">{data.title}</div>
               <div className="truncate text-[11px] text-muted-foreground">{data.subtitle}</div>
             </div>
+            {isLayer && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="nodrag nopan size-7 text-primary"
+                title="Open child canvas"
+                aria-label={'Open canvas ' + data.title}
+                onDoubleClick={(event) => event.stopPropagation()}
+                onClick={open}
+              >
+                <ArrowUpRight />
+              </Button>
+            )}
           </div>
 
           {isImage ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-background/50 p-3">
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center bg-background/50 p-2">
               <img
                 src={data.imageSrc ?? ''}
                 alt={data.title}
-                className="max-h-full max-w-full rounded-xl object-contain"
+                className={cn(
+                  'max-h-full max-w-full rounded-xl object-contain',
+                  isLayer && 'dark:invert-[.92] dark:hue-rotate-180',
+                )}
                 draggable={false}
               />
             </div>
@@ -553,7 +576,7 @@ function FileCardNode({
               </div>
             </div>
           )}
-        </button>
+        </div>
       </CanvasCardFrame>
       <CardHandles />
     </div>

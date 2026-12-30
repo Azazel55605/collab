@@ -26,7 +26,7 @@ export const documentTopBarButtonClass = 'h-8 gap-1.5 px-2.5 text-[13px]';
 export const documentTopBarIconButtonClass = 'size-8';
 
 interface DocumentTopBarProps {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   icon?: ReactNode;
   /** Save/sync state, shown right after the title. */

@@ -140,7 +140,7 @@ function getCanvasArrowMarkerIdForEdge(edgeId: string, kind: 'start' | 'end') {
   return `${getCanvasArrowMarkerId(kind)}-${edgeId}`;
 }
 
-function buildCanvasEdgePath(geometry: EdgeGeometry) {
+export function buildCanvasEdgePath(geometry: EdgeGeometry) {
   return `M ${geometry.sourceX} ${geometry.sourceY} C ${geometry.controlSourceX} ${geometry.controlSourceY}, ${geometry.controlTargetX} ${geometry.controlTargetY}, ${geometry.targetX} ${geometry.targetY}`;
 }
 
@@ -441,7 +441,7 @@ function inferEndpointPositionFromNodes(
   return deltaY >= 0 ? Position.Bottom : Position.Top;
 }
 
-function getEndpointPosition(
+export function getEndpointPosition(
   edge: Pick<CanvasFlowEdge, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>,
   endpoint: 'source' | 'target',
   nodeGeometry: Map<string, NodeGeometry>,

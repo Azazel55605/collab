@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { createPortal } from 'react-dom';
 
@@ -34,6 +34,7 @@ import {
   MoreHorizontal,
   Play,
   Plus,
+  Printer,
   Search,
   Users,
 } from 'lucide-react';
@@ -69,6 +70,9 @@ import type {
   TemplateSource,
 } from '../../types/template';
 import { useKanbanContext } from '../../views/KanbanPage';
+import { BoardTitle } from '../boards/BoardLayer';
+import { useBoardEntry } from '../boards/boardNavigation';
+import type { BoardSnapshot } from '../boards/BoardOutputDialog';
 import LivePeers from '../collaboration/LivePeers';
 import { DocumentStatusPill } from '../layout/DocumentStatusPill';
 import {
@@ -502,6 +506,8 @@ function ArchiveView({ onOpenCard }: { onOpenCard: (card: KanbanCard, columnId: 
 }
 
 // ── Main board ────────────────────────────────────────────────────────────────
+
+const BoardOutputDialog = lazy(() => import('../boards/BoardOutputDialog'));
 
 export default function KanbanBoardView() {
   const { board, updateBoard, relativePath, knownUsers, readOnly, caps, livePeers, sessionStatus } =
@@ -1139,11 +1145,24 @@ export default function KanbanBoardView() {
       .catch(() => {});
   }, [automationDialogOpen, templateVaultPath, vault]);
 
+  const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
+  const entry = useBoardEntry(relativePath);
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div data-board-entry={entry} className="flex flex-col h-full overflow-hidden">
       <ChatCardForm />
+      {snapshot && (
+        <Suspense fallback={null}>
+          <BoardOutputDialog
+            snapshot={snapshot}
+            path={relativePath}
+            onClose={() => setSnapshot(null)}
+          />
+        </Suspense>
+      )}
       <DocumentTopBar
-        title={getDocumentBaseName(relativePath, 'Board')}
+        title={
+          <BoardTitle path={relativePath} title={getDocumentBaseName(relativePath, 'Board')} />
+        }
         subtitle={getDocumentFolderPath(relativePath)}
         icon={<LayoutDashboard />}
         status={<DocumentStatusPill status={sessionStatus} compact />}
@@ -1210,6 +1229,18 @@ export default function KanbanBoardView() {
                 · {archivedCount} archived
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() =>
+                  setSnapshot({
+                    kind: 'kanban',
+                    board: visibleBoard,
+                    users: knownUsers,
+                    filter: activeFilterLabel,
+                  })
+                }
+              >
+                <Printer /> Print / Export PDF…
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setAutomationDialogOpen(true)}>
                 <Bot /> Automations…
               </DropdownMenuItem>

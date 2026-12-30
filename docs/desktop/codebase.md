@@ -728,6 +728,23 @@ its content is ready.
 - `history`, `bracketMatching`, `closeBrackets`, `indentOnInput`, `lineNumbers`
 - Custom theme compartment (rebuilt on theme/font/fontSize change)
 
+### Board layers and output
+
+Desktop Kanban and Canvas use `components/boards/BoardLayer.tsx` to create a
+sibling file or link an existing document of the same kind. The editor store
+keeps the path taken in each tab and trims the trail when returning to an
+ancestor. Navigation uses the regular document save guard. A Kanban card has
+one optional child reference separate from attachments. The shared reference
+walker updates it on request during moves and deletion. A canvas child is a
+regular file node. Removing a card or unlinking a board keeps the child file.
+
+The lazily loaded `BoardOutputDialog` takes a snapshot of the active layer and
+uses the slide print host and searchable PDF writer. Kanban paginates active
+cards in groups of up to three columns. Canvas fits the whole diagram to a
+sheet and loads vault previews independently of the viewport. The same
+canvas drawing code renders one level of detail inside a parent card. It never
+follows nested links or loads web embeds for output.
+
 ### Kanban
 
 | File                                                  | Purpose                                                                                                                                               | Props                                                        | Key stores                                                                    | shadcn used                                |
@@ -1437,7 +1454,7 @@ SnapshotMeta    { id, relativePath, authorId, authorName, timestamp, hash, label
 ```ts
 KanbanComment   { id, userId, userName, userColor, content, timestamp }
 ChecklistItem   { id, text, checked, cardRef? }
-KanbanCard      { id, title, description?, relativePath?, assignees[], tags[],
+KanbanCard      { id, title, description?, relativePath?, childBoardPath?, assignees[], tags[],
                   startDate?, dueDate?, createdAt?, priority?, comments[],
                   checklist[], isDone?, archived?, archivedColumnId? }
 ColumnSortField = 'none' | 'name' | 'priority' | 'createdAt' | 'startDate' | 'dueDate' | 'assignees'

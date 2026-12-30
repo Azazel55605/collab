@@ -43,6 +43,16 @@ work from being mistaken for an active roadmap item.
 - [x] Verify that repeated reads leave a disposable GNOME login keyring locked and that a new daemon and client recover the rotated credential after login.
 - [ ] Verify the packaged desktop app across a Hyprland logout, reboot and screen lock with a remembered hosted account and pending offline edits. Check that unlock resumes sync and explicit logout clears the saved session.
 
+### Desktop board layers and output
+
+- [x] Verify the 0.9.6 desktop, server and admin web manifests and Android 0.8.9 (8009). Both [dependency audits](../build/security-advisories.md#dependency-updates-for-pr-177) passed with the existing scan policy.
+- [x] Add same-vault Kanban sub-boards and canvas child cards, with a one-level miniature, return trail and motion preferences.
+- [x] Add a print preview and direct PDF export for the active layer in each view.
+- [x] Exercise creation, linking, nested edits, return navigation, unlinking and reduced motion in Chromium with an in-memory vault. Compare print output and exported PDFs for a four-page A4 board and a Letter canvas with an embedded image and child diagram.
+- [ ] In a packaged desktop build, edit and reopen multiple levels, move a linked folder and refresh the parent preview. Check returning through breadcrumbs with reduced motion enabled.
+- [ ] In a hosted vault, verify create, link, unlink and read-only access from two accounts. Check offline saves and reconnect.
+- [ ] Compare native printing and exported A4 and Letter PDFs for a long filtered board and a canvas with offscreen cards, nested diagrams and image previews.
+
 ### Desktop workspace workflow acceptance
 
 - [x] Combined the seven review branches and tested SQL table copying, reopening a closed document, linked-note extraction, missing image references, document locations, chat message lookup, and repeated starts of the same lecture.

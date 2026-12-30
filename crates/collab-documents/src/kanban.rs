@@ -366,6 +366,18 @@ mod tests {
     }
 
     #[test]
+    fn linking_a_sub_board_requires_content_permission() {
+        let old = board(single_column(json!([{ "id": "a", "title": "Task" }])));
+        let new = board(single_column(
+            json!([{ "id": "a", "title": "Task", "childBoardPath": "Work.kanban" }]),
+        ));
+        assert_eq!(
+            classify_changes(&old, &new),
+            HashSet::from([KanbanCapability::CardEditContent])
+        );
+    }
+
+    #[test]
     fn changing_comments_requires_comment_only() {
         let old = board(single_column(
             json!([{ "id": "a", "title": "A", "comments": [] }]),
