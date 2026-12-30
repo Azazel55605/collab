@@ -54,7 +54,7 @@ hex = "0.4"
 http-body-util = "0.1"
 rand = "0.10"
 regex = "1"
-quick-xml = "0.42"
+quick-xml = "0.43"
 rrule = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
