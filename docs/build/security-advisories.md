@@ -58,6 +58,22 @@ from the resolved graph by the SQLx upgrade described below. The desktop
 MariaDB adapter uses that SQLx 0.9 transport. The local SQLite editor shares the
 fixed bundled SQLite library with SQLx.
 
+## Dependency updates for PR #177
+
+The JavaScript scan flagged one critical and three high advisories. The
+lockfile now resolves Vite to 8.3.7 and both the direct and Mermaid copies
+of DOMPurify to 3.5.2. The overrides for `parse5` 8.1.1 and `es-toolkit`
+1.53.1 stay within the ranges declared by jsdom and Mermaid.
+
+The Rust lockfile updates `serde_json` to 1.0.157 (RUSTSEC-2026-0649,
+RUSTSEC-2026-0650 and RUSTSEC-2026-0659), `zbus` to 5.19.2
+(RUSTSEC-2026-0724 and RUSTSEC-2026-0740) and `zvariant` to 5.15.2
+(RUSTSEC-2026-0741).
+
+Both audits passed with unchanged thresholds and ignore lists. The npm
+audit reported 15 moderate and four low findings. Cargo reported 19
+warnings, including the maintenance notices below.
+
 ## Dependency updates for PR #116 (2026-11-10)
 
 The failing dependency job reported one critical and ten high-severity findings.
@@ -253,7 +269,7 @@ current scan.
   `yrs` changes or a reviewed fork; `compact_str`/`smol_str` are different APIs,
   not drop-in lockfile substitutions. This is not a build-time-only dependency.
 - **RUSTSEC-2026-0370 / RUSTSEC-2026-0371 / RUSTSEC-2026-0372 — `zvariant`
-  5.10.0, `zbus_names` 4.3.1 and `zvariant_derive` 5.10.0 (`unmaintained`).**
+  5.15.2, `zbus_names` 4.3.5 and `zvariant_derive` 5.15.1 (`unmaintained`).**
   These remain in Tauri's desktop integration dependency graph. They require a
   coordinated upstream D-Bus dependency migration; they are not suppressed.
 

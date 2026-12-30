@@ -45,6 +45,7 @@ work from being mistaken for an active roadmap item.
 
 ### Desktop board layers and output
 
+- [x] Verify the 0.9.6 desktop, server and admin web manifests and Android 0.8.9 (8009). Both [dependency audits](../build/security-advisories.md#dependency-updates-for-pr-177) passed with the existing scan policy.
 - [x] Add same-vault Kanban sub-boards and canvas child cards, with a one-level miniature, return trail and motion preferences.
 - [x] Add a print preview and direct PDF export for the active layer in each view.
 - [x] Exercise creation, linking, nested edits, return navigation, unlinking and reduced motion in Chromium with an in-memory vault. Compare print output and exported PDFs for a four-page A4 board and a Letter canvas with an embedded image and child diagram.
