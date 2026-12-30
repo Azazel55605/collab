@@ -1,9 +1,9 @@
 {
-  "server": "0.9.5",
-  "adminWeb": "0.9.5",
-  "desktop": "0.9.5",
+  "server": "0.9.6",
+  "adminWeb": "0.9.6",
+  "desktop": "0.9.6",
   "mobile": {
-    "versionName": "0.8.8",
-    "versionCode": 8008
+    "versionName": "0.8.9",
+    "versionCode": 8009
   }
 }

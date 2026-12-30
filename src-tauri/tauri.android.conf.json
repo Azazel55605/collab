@@ -34,8 +34,8 @@
       "icons/icon.ico"
     ],
     "android": {
-      "versionCode": 8008
+      "versionCode": 8009
     }
   },
-  "version": "0.8.8"
+  "version": "0.8.9"
 }
